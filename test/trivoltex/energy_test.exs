@@ -122,4 +122,223 @@ defmodule Trivoltex.EnergyTest do
       assert Ecto.Changeset.get_change(changeset, :description) == "Panel A"
     end
   end
+
+  describe "readings" do
+    alias Trivoltex.Energy.Reading
+
+    import Trivoltex.EnergyFixtures
+
+    @invalid_metric_attrs %{
+      pa: "not_a_float",
+      freq: "invalid"
+    }
+
+    test "list_readings/0 returns an empty list when no readings exist" do
+      assert Energy.list_readings() == []
+    end
+
+    test "list_readings/0 returns all readings" do
+      reading_1 = reading_fixture()
+      reading_2 = reading_fixture()
+      readings = Energy.list_readings()
+
+      assert length(readings) == 2
+      assert reading_1 in readings
+      assert reading_2 in readings
+    end
+
+    test "get_reading!/1 returns the reading with given id" do
+      reading = reading_fixture()
+      assert Energy.get_reading!(reading.id) == reading
+    end
+
+    test "get_reading!/1 raises when reading does not exist" do
+      assert_raise Ecto.NoResultsError, fn ->
+        Energy.get_reading!(Uniq.UUID.uuid7())
+      end
+    end
+
+    test "create_reading/2 with valid data creates a reading" do
+      device = device_fixture()
+
+      valid_attrs = %{
+        ubrms: 120.5,
+        pga: 120.5,
+        tpsd: 120.5,
+        eqb: 120.5,
+        ept_g: 120.5,
+        qc: 120.5,
+        ucrms: 120.5,
+        pgb: 120.5,
+        sb: 120.5,
+        yubuc: 120.5,
+        ept_c: 120.5,
+        freq: 120.5,
+        st: 120.5,
+        pfc: 120.5,
+        pa: 120.5,
+        sa: 120.5,
+        uarms: 120.5,
+        yuauc: 120.5,
+        pft: 120.5,
+        pgc: 120.5,
+        pb: 120.5,
+        ibrms: 120.5,
+        pfb: 120.5,
+        qt: 120.5,
+        eqt: 120.5,
+        pt: 120.5,
+        epc: 120.5,
+        eqa: 120.5,
+        eqc: 120.5,
+        epa: 120.5,
+        qb: 120.5,
+        pc: 120.5,
+        yuaub: 120.5,
+        ept: 120.5,
+        epb: 120.5,
+        icrms: 120.5,
+        iarms: 120.5,
+        pfa: 120.5,
+        qa: 120.5,
+        itrms: 120.5,
+        sc: 120.5
+      }
+
+      assert {:ok, %Reading{} = reading} = Energy.create_reading(device.ref, valid_attrs)
+      assert {:ok, %Uniq.UUID{version: 7}} = Uniq.UUID.info(reading.id)
+      assert reading.device_id == device.id
+      assert reading.inserted_at != nil
+      assert reading.ubrms == 120.5
+      assert reading.pga == 120.5
+      assert reading.tpsd == 120.5
+      assert reading.eqb == 120.5
+      assert reading.ept_g == 120.5
+      assert reading.qc == 120.5
+      assert reading.ucrms == 120.5
+      assert reading.pgb == 120.5
+      assert reading.sb == 120.5
+      assert reading.yubuc == 120.5
+      assert reading.ept_c == 120.5
+      assert reading.freq == 120.5
+      assert reading.st == 120.5
+      assert reading.pfc == 120.5
+      assert reading.pa == 120.5
+      assert reading.sa == 120.5
+      assert reading.uarms == 120.5
+      assert reading.yuauc == 120.5
+      assert reading.pft == 120.5
+      assert reading.pgc == 120.5
+      assert reading.pb == 120.5
+      assert reading.ibrms == 120.5
+      assert reading.pfb == 120.5
+      assert reading.qt == 120.5
+      assert reading.eqt == 120.5
+      assert reading.pt == 120.5
+      assert reading.epc == 120.5
+      assert reading.eqa == 120.5
+      assert reading.eqc == 120.5
+      assert reading.epa == 120.5
+      assert reading.qb == 120.5
+      assert reading.pc == 120.5
+      assert reading.yuaub == 120.5
+      assert reading.ept == 120.5
+      assert reading.epb == 120.5
+      assert reading.icrms == 120.5
+      assert reading.iarms == 120.5
+      assert reading.pfa == 120.5
+      assert reading.qa == 120.5
+      assert reading.itrms == 120.5
+      assert reading.sc == 120.5
+    end
+
+    test "create_reading/2 accepts an integer device_ref matching a device" do
+      device = device_fixture(%{ref: "42001"})
+
+      assert {:ok, %Reading{} = reading} =
+               Energy.create_reading(42_001, %{pa: 250.25, freq: 60.0})
+
+      assert reading.device_id == device.id
+      assert reading.pa == 250.25
+      assert reading.freq == 60.0
+    end
+
+    test "create_reading/2 supports partial SM-3W Lite Bidirecional payloads with string keys" do
+      device = device_fixture()
+
+      attrs = %{
+        "pa" => 110.5,
+        "pt" => 330.0,
+        "uarms" => 220.1,
+        "freq" => 60.0,
+        "ept_g" => 12.4,
+        "ept_c" => 85.6
+      }
+
+      assert {:ok, %Reading{} = reading} = Energy.create_reading(device.ref, attrs)
+      assert reading.device_id == device.id
+      assert reading.pa == 110.5
+      assert reading.pt == 330.0
+      assert reading.uarms == 220.1
+      assert reading.freq == 60.0
+      assert reading.ept_g == 12.4
+      assert reading.ept_c == 85.6
+      assert is_nil(reading.sa)
+      assert is_nil(reading.tpsd)
+    end
+
+    test "create_reading/2 ignores unknown attributes and device_id overrides" do
+      device = device_fixture()
+      other_device = device_fixture()
+
+      attrs = %{
+        "pa" => 10.0,
+        "device_id" => other_device.id,
+        "unknown_field" => 999.0
+      }
+
+      assert {:ok, %Reading{} = reading} = Energy.create_reading(device.ref, attrs)
+      assert reading.device_id == device.id
+      assert reading.pa == 10.0
+    end
+
+    test "create_reading/2 with invalid metric data returns error changeset" do
+      device = device_fixture()
+
+      assert {:error, %Ecto.Changeset{} = changeset} =
+               Energy.create_reading(device.ref, @invalid_metric_attrs)
+
+      assert %{pa: ["is invalid"], freq: ["is invalid"]} = errors_on(changeset)
+    end
+
+    test "create_reading/2 with unknown device_ref returns device_not_found" do
+      assert {:error, :device_not_found} =
+               Energy.create_reading("nonexistent-device", %{pa: 10.0})
+
+      assert {:error, :device_not_found} = Energy.create_reading(999_999, %{pa: 10.0})
+    end
+
+    test "create_reading/2 with invalid device_ref returns invalid_device_id" do
+      for invalid_ref <- [nil, "", "   ", 12.34, :atom, %{}, []] do
+        assert {:error, :invalid_device_id} = Energy.create_reading(invalid_ref, %{pa: 10.0})
+      end
+    end
+
+    test "change_reading/1 returns a reading changeset" do
+      reading = reading_fixture()
+      assert %Ecto.Changeset{valid?: true} = Energy.change_reading(reading)
+    end
+
+    test "change_reading/2 applies metric changes and validates types" do
+      reading = reading_fixture()
+      changeset = Energy.change_reading(reading, %{freq: 59.9})
+
+      assert %Ecto.Changeset{valid?: true} = changeset
+      assert Ecto.Changeset.get_change(changeset, :freq) == 59.9
+
+      invalid_changeset = Energy.change_reading(reading, %{freq: "bad"})
+      refute invalid_changeset.valid?
+      assert %{freq: ["is invalid"]} = errors_on(invalid_changeset)
+    end
+  end
 end

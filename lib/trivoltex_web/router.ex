@@ -20,10 +20,10 @@ defmodule TrivoltexWeb.Router do
     get "/", PageController, :home
   end
 
-  # Other scopes may use custom stacks.
-  # scope "/api", TrivoltexWeb do
-  #   pipe_through :api
-  # end
+  scope "/api/v1", TrivoltexWeb do
+    pipe_through :api
+    resources "/readings", ReadingController, only: [:create]
+  end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:trivoltex, :dev_routes) do
