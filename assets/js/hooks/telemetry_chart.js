@@ -1,17 +1,42 @@
 // Pure zero-dependency Canvas telemetry chart hook for LiveView.
 // Supports incremental real-time appends (`telemetry:append`) without resetting
-// chart interaction or series visibility state, plus full window/device swaps
-// (`telemetry:series`), HiDPI scaling, hover crosshair tooltips, and live theme sync.
+// chart interaction or series visibility state, full window/device swaps
+// (`telemetry:series`), consistent inactive-phase filtering across timeframes,
+// time-proportional X-axis with dropout gap breaking, local timezone labels,
+// inline live legend values, nominal voltage compliance bounds, and
+// synchronized cross-chart crosshair tooltips.
 
 const INACTIVE_VOLTAGE_V = 5.0
 const MAX_BUFFER_POINTS = 600
+const HOVER_SYNC_EVENT = "trivoltex:chart-hover"
 
 const SERIES_CONFIG = {
   power: [
     { key: "pt", label: "Net Pt", cssVar: "--tv-chart-total", width: 2.25, primary: true },
-    { key: "pa", voltageKey: "uarms", label: "Phase A", cssVar: "--tv-phase-a", width: 1.5, primary: false },
-    { key: "pb", voltageKey: "ubrms", label: "Phase B", cssVar: "--tv-phase-b", width: 1.5, primary: false },
-    { key: "pc", voltageKey: "ucrms", label: "Phase C", cssVar: "--tv-phase-c", width: 1.5, primary: false },
+    {
+      key: "pa",
+      voltageKey: "uarms",
+      label: "Phase A",
+      cssVar: "--tv-phase-a",
+      width: 1.5,
+      primary: false,
+    },
+    {
+      key: "pb",
+      voltageKey: "ubrms",
+      label: "Phase B",
+      cssVar: "--tv-phase-b",
+      width: 1.5,
+      primary: false,
+    },
+    {
+      key: "pc",
+      voltageKey: "ucrms",
+      label: "Phase C",
+      cssVar: "--tv-phase-c",
+      width: 1.5,
+      primary: false,
+    },
   ],
   voltage: [
     { key: "uarms", label: "Ua (L1)", cssVar: "--tv-phase-a", width: 1.9, primary: true },
@@ -25,15 +50,44 @@ function readCssVar(name, fallback) {
   return val || fallback
 }
 
-function formatClock(ms, spanMs) {
+function pad2(n) {
+  return String(n).padStart(2, "0")
+}
+
+function formatLocalAxisClock(ms, spanMs, crossesMidnight) {
   const d = new Date(ms)
-  const hh = String(d.getUTCHours()).padStart(2, "0")
-  const mm = String(d.getUTCMinutes()).padStart(2, "0")
-  const ss = String(d.getUTCSeconds()).padStart(2, "0")
-  if (spanMs > 6 * 3600 * 1000) {
+  const hh = pad2(d.getHours())
+  const mm = pad2(d.getMinutes())
+  const ss = pad2(d.getSeconds())
+
+  if (crossesMidnight && spanMs >= 6 * 3600 * 1000) {
+    const mon = pad2(d.getMonth() + 1)
+    const day = pad2(d.getDate())
+    return `${mon}/${day} ${hh}:${mm}`
+  }
+  if (spanMs > 3 * 3600 * 1000) {
     return `${hh}:${mm}`
   }
   return `${hh}:${mm}:${ss}`
+}
+
+function formatLocalTooltipTime(ms) {
+  const d = new Date(ms)
+  const now = new Date()
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate()
+
+  const timeStr = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
+  const tzParts = new Intl.DateTimeFormat([], { timeZoneName: "short" }).formatToParts(d)
+  const tzName = tzParts.find((p) => p.type === "timeZoneName")?.value || ""
+
+  if (sameDay) {
+    return tzName ? `${timeStr} ${tzName}` : timeStr
+  }
+  const dateStr = d.toLocaleDateString([], { month: "short", day: "2-digit" })
+  return tzName ? `${dateStr}, ${timeStr} ${tzName}` : `${dateStr}, ${timeStr}`
 }
 
 function formatAxisValue(val, kind, useKw) {
@@ -46,7 +100,7 @@ function formatAxisValue(val, kind, useKw) {
   return `${val.toFixed(1)} V`
 }
 
-function formatTooltipValue(val, kind) {
+function formatMetricValue(val, kind) {
   if (val === null || val === undefined || Number.isNaN(val)) return "—"
   if (kind === "power") {
     if (Math.abs(val) >= 1000) {
@@ -55,6 +109,68 @@ function formatTooltipValue(val, kind) {
     return `${val.toFixed(1)} W`
   }
   return `${val.toFixed(1)} V`
+}
+
+function hasAnyVoltageTelemetry(points) {
+  return points.some(
+    (p) =>
+      typeof p.uarms === "number" ||
+      typeof p.ubrms === "number" ||
+      typeof p.ucrms === "number"
+  )
+}
+
+function isPhaseVoltageActive(points, voltageKey) {
+  return points.some(
+    (p) =>
+      typeof p[voltageKey] === "number" &&
+      !Number.isNaN(p[voltageKey]) &&
+      p[voltageKey] >= INACTIVE_VOLTAGE_V
+  )
+}
+
+function isPointValidForSeries(p, s, kind, anyVoltage) {
+  const v = p[s.key]
+  if (typeof v !== "number" || Number.isNaN(v)) return false
+  if (kind === "voltage") {
+    return v >= INACTIVE_VOLTAGE_V
+  }
+  if (s.voltageKey && anyVoltage) {
+    const uv = p[s.voltageKey]
+    return typeof uv === "number" && !Number.isNaN(uv) && uv >= INACTIVE_VOLTAGE_V
+  }
+  return true
+}
+
+function computeGapThreshold(points, windowSeconds) {
+  const deltas = []
+  for (let i = 1; i < points.length; i++) {
+    const dt = points[i].t - points[i - 1].t
+    if (dt > 0) deltas.push(dt)
+  }
+  if (deltas.length >= 2) {
+    deltas.sort((a, b) => a - b)
+    const median = deltas[Math.floor(deltas.length / 2)]
+    return Math.max(median * 4, 30_000)
+  }
+  return Math.max(windowSeconds * 1000 * 0.15, 30_000)
+}
+
+function detectNominalVoltageBand(values) {
+  if (!values || values.length === 0) return null
+  const sorted = [...values].sort((a, b) => a - b)
+  const median = sorted[Math.floor(sorted.length / 2)]
+
+  if (median >= 95 && median <= 150) {
+    return { nominal: 127, low: 116, high: 133 }
+  }
+  if (median >= 180 && median <= 265) {
+    return { nominal: 220, low: 202, high: 231 }
+  }
+  if (median >= 340 && median <= 440) {
+    return { nominal: 380, low: 350, high: 420 }
+  }
+  return null
 }
 
 export const TelemetryChart = {
@@ -101,6 +217,28 @@ export const TelemetryChart = {
       this.appendPoint(payload.point)
     })
 
+    this.onExternalHover = (e) => {
+      const detail = e.detail
+      if (!detail || detail.sourceId === this.el.id) return
+      if (this.deviceId && detail.deviceId && detail.deviceId !== this.deviceId) return
+
+      if (detail.t === null || detail.t === undefined || this.points.length === 0) {
+        if (this.hoverIndex !== null) {
+          this.hoverIndex = null
+          this.tooltipEl.classList.add("hidden")
+          this.draw()
+        }
+        return
+      }
+
+      const bestIdx = this.findNearestPointIndex(detail.t)
+      if (this.hoverIndex !== bestIdx) {
+        this.hoverIndex = bestIdx
+        this.draw()
+      }
+    }
+    window.addEventListener(HOVER_SYNC_EVENT, this.onExternalHover)
+
     this.resizeObserver = new ResizeObserver(() => {
       this.draw()
     })
@@ -117,6 +255,9 @@ export const TelemetryChart = {
   },
 
   destroyed() {
+    if (this.onExternalHover) {
+      window.removeEventListener(HOVER_SYNC_EVENT, this.onExternalHover)
+    }
     if (this.resizeObserver) this.resizeObserver.disconnect()
     if (this.themeObserver) this.themeObserver.disconnect()
   },
@@ -146,7 +287,7 @@ export const TelemetryChart = {
 
     this.tooltipEl = document.createElement("div")
     this.tooltipEl.className =
-      "pointer-events-none absolute top-2 z-10 hidden min-w-[164px] rounded-md border px-2.5 py-2 text-xs shadow-lg"
+      "pointer-events-none absolute top-2 z-10 hidden min-w-[176px] rounded-md border px-2.5 py-2 text-xs shadow-lg"
     this.tooltipEl.style.backgroundColor = "var(--tv-chart-tooltip-bg)"
     this.tooltipEl.style.color = "var(--tv-chart-tooltip-ink)"
     this.tooltipEl.style.borderColor = "var(--tv-chart-tooltip-border)"
@@ -158,7 +299,7 @@ export const TelemetryChart = {
     this.el.appendChild(this.canvasWrap)
 
     this.canvas.addEventListener("mousemove", (e) => this.onPointerMove(e.clientX))
-    this.canvas.addEventListener("mouseleave", () => this.clearHover())
+    this.canvas.addEventListener("mouseleave", () => this.clearHover(true))
     this.canvas.addEventListener(
       "touchmove",
       (e) => {
@@ -168,7 +309,7 @@ export const TelemetryChart = {
       },
       { passive: true }
     )
-    this.canvas.addEventListener("touchend", () => this.clearHover())
+    this.canvas.addEventListener("touchend", () => this.clearHover(true))
   },
 
   appendPoint(point) {
@@ -193,32 +334,52 @@ export const TelemetryChart = {
 
   activeSeries() {
     const config = SERIES_CONFIG[this.kind] || []
+    const anyVoltage = hasAnyVoltageTelemetry(this.points)
+
     return config.filter((s) => {
       if (this.kind === "voltage") {
-        // Hide voltage channels that are entirely null or inactive (< 5V) across the buffer
-        return this.points.some((p) => typeof p[s.key] === "number" && p[s.key] >= INACTIVE_VOLTAGE_V)
+        return isPhaseVoltageActive(this.points, s.key)
       }
-      const hasNumeric = this.points.some((p) => typeof p[s.key] === "number")
+
+      const hasNumeric = this.points.some(
+        (p) => typeof p[s.key] === "number" && !Number.isNaN(p[s.key])
+      )
       if (!hasNumeric) return false
-      if (s.voltageKey) {
-        const hasVoltageTelemetry = this.points.some((p) => typeof p[s.voltageKey] === "number")
-        if (hasVoltageTelemetry) {
-          return this.points.some(
-            (p) => typeof p[s.voltageKey] === "number" && p[s.voltageKey] >= INACTIVE_VOLTAGE_V
-          )
-        }
+
+      if (s.voltageKey && anyVoltage) {
+        return isPhaseVoltageActive(this.points, s.voltageKey)
       }
       return true
     })
   },
 
+  latestSeriesValue(s, anyVoltage) {
+    for (let i = this.points.length - 1; i >= 0; i--) {
+      const p = this.points[i]
+      if (isPointValidForSeries(p, s, this.kind, anyVoltage)) {
+        return p[s.key]
+      }
+    }
+    return null
+  },
+
   syncLegend() {
     const series = this.activeSeries()
+    const anyVoltage = hasAnyVoltageTelemetry(this.points)
     this.legendLeft.innerHTML = ""
 
     for (const s of series) {
       const hidden = this.hiddenSeries.has(s.key)
-      const color = readCssVar(s.cssVar, "#1d4ed8")
+      const latestVal = this.latestSeriesValue(s, anyVoltage)
+
+      let color = readCssVar(s.cssVar, "#1d4ed8")
+      if (s.key === "pt" && typeof latestVal === "number") {
+        color =
+          latestVal < 0
+            ? readCssVar("--tv-export", "#047857")
+            : readCssVar("--tv-import", "#1d4ed8")
+      }
+
       const btn = document.createElement("button")
       btn.type = "button"
       btn.className =
@@ -230,7 +391,7 @@ export const TelemetryChart = {
       btn.setAttribute("aria-pressed", String(!hidden))
 
       const swatch = document.createElement("span")
-      swatch.className = "inline-block h-2 w-2 rounded-full"
+      swatch.className = "inline-block h-2 w-2 shrink-0 rounded-full"
       swatch.style.backgroundColor = color
 
       const label = document.createElement("span")
@@ -239,11 +400,18 @@ export const TelemetryChart = {
       btn.appendChild(swatch)
       btn.appendChild(label)
 
+      if (latestVal !== null) {
+        const valueSpan = document.createElement("span")
+        valueSpan.className = "tv-mono font-semibold"
+        valueSpan.style.color = hidden ? "var(--tv-ink-muted)" : "var(--tv-ink-secondary)"
+        valueSpan.textContent = formatMetricValue(latestVal, this.kind)
+        btn.appendChild(valueSpan)
+      }
+
       btn.addEventListener("click", () => {
         if (this.hiddenSeries.has(s.key)) {
           this.hiddenSeries.delete(s.key)
         } else {
-          // Keep at least one series visible
           const visibleCount = series.filter((item) => !this.hiddenSeries.has(item.key)).length
           if (visibleCount > 1) {
             this.hiddenSeries.add(s.key)
@@ -261,15 +429,7 @@ export const TelemetryChart = {
       sampleCount === 1 ? "1 sample" : `${sampleCount} samples`
   },
 
-  onPointerMove(clientX) {
-    if (!this.plotGeom || this.points.length === 0) return
-    const rect = this.canvas.getBoundingClientRect()
-    const x = clientX - rect.left
-    const { padLeft, plotW, minT, spanT } = this.plotGeom
-
-    const clamped = Math.max(padLeft, Math.min(padLeft + plotW, x))
-    const targetT = minT + ((clamped - padLeft) / Math.max(plotW, 1)) * spanT
-
+  findNearestPointIndex(targetT) {
     let bestIdx = 0
     let bestDist = Infinity
     for (let i = 0; i < this.points.length; i++) {
@@ -279,18 +439,42 @@ export const TelemetryChart = {
         bestIdx = i
       }
     }
+    return bestIdx
+  },
+
+  broadcastHover(t) {
+    window.dispatchEvent(
+      new CustomEvent(HOVER_SYNC_EVENT, {
+        detail: { sourceId: this.el.id, deviceId: this.deviceId, t },
+      })
+    )
+  },
+
+  onPointerMove(clientX) {
+    if (!this.plotGeom || this.points.length === 0) return
+    const rect = this.canvas.getBoundingClientRect()
+    const x = clientX - rect.left
+    const { padLeft, plotW, minT, spanT } = this.plotGeom
+
+    const clamped = Math.max(padLeft, Math.min(padLeft + plotW, x))
+    const targetT = minT + ((clamped - padLeft) / Math.max(plotW, 1)) * spanT
+    const bestIdx = this.findNearestPointIndex(targetT)
 
     if (this.hoverIndex !== bestIdx) {
       this.hoverIndex = bestIdx
       this.draw()
     }
+    this.broadcastHover(this.points[bestIdx].t)
   },
 
-  clearHover() {
+  clearHover(broadcast = false) {
     if (this.hoverIndex !== null) {
       this.hoverIndex = null
       this.tooltipEl.classList.add("hidden")
       this.draw()
+    }
+    if (broadcast) {
+      this.broadcastHover(null)
     }
   },
 
@@ -300,7 +484,10 @@ export const TelemetryChart = {
     const height = Math.max(Math.floor(rect.height), 180)
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
 
-    if (this.canvas.width !== Math.floor(width * dpr) || this.canvas.height !== Math.floor(height * dpr)) {
+    if (
+      this.canvas.width !== Math.floor(width * dpr) ||
+      this.canvas.height !== Math.floor(height * dpr)
+    ) {
       this.canvas.width = Math.floor(width * dpr)
       this.canvas.height = Math.floor(height * dpr)
     }
@@ -312,6 +499,8 @@ export const TelemetryChart = {
 
     const gridColor = readCssVar("--tv-chart-grid", "rgba(15,23,34,0.08)")
     const zeroColor = readCssVar("--tv-chart-zero", "rgba(15,23,34,0.28)")
+    const boundColor = readCssVar("--tv-chart-bound", "rgba(180,83,9,0.34)")
+    const boundInk = readCssVar("--tv-chart-bound-ink", "rgba(180,83,9,0.78)")
     const axisColor = readCssVar("--tv-chart-axis", "#5c6d82")
     const importColor = readCssVar("--tv-import", "#1d4ed8")
     const exportColor = readCssVar("--tv-export", "#047857")
@@ -319,6 +508,7 @@ export const TelemetryChart = {
     const exportFill = readCssVar("--tv-chart-export-fill", "rgba(4,120,87,0.12)")
     const monoFont = readCssVar("--tv-font-mono", "ui-monospace, monospace")
 
+    const anyVoltage = hasAnyVoltageTelemetry(this.points)
     const active = this.activeSeries()
     const visible = active.filter((s) => !this.hiddenSeries.has(s.key))
 
@@ -340,14 +530,15 @@ export const TelemetryChart = {
     // Collect numeric domain across visible series
     let minVal = Infinity
     let maxVal = -Infinity
+    const voltageValues = []
+
     for (const p of this.points) {
       for (const s of visible) {
+        if (!isPointValidForSeries(p, s, this.kind, anyVoltage)) continue
         const v = p[s.key]
-        if (typeof v === "number" && !Number.isNaN(v)) {
-          if (this.kind === "voltage" && v < INACTIVE_VOLTAGE_V) continue
-          if (v < minVal) minVal = v
-          if (v > maxVal) maxVal = v
-        }
+        if (v < minVal) minVal = v
+        if (v > maxVal) maxVal = v
+        if (this.kind === "voltage") voltageValues.push(v)
       }
     }
 
@@ -355,6 +546,8 @@ export const TelemetryChart = {
       this.tooltipEl.classList.add("hidden")
       return
     }
+
+    let voltageBand = null
 
     if (this.kind === "power") {
       const allNonNegative = minVal >= 0
@@ -366,11 +559,16 @@ export const TelemetryChart = {
       minVal = allNonNegative ? Math.max(0, minVal - pad) : minVal - pad
       maxVal = allNonPositive ? Math.min(0, maxVal + pad) : maxVal + pad
     } else {
-      // Voltage: tight precision band around RMS readings
+      voltageBand = detectNominalVoltageBand(voltageValues)
       const range = maxVal - minVal
       const pad = Math.max(range * 0.18, 2.5)
       minVal = Math.max(0, minVal - pad)
       maxVal += pad
+
+      if (voltageBand) {
+        minVal = Math.max(0, Math.min(minVal, voltageBand.low - 2.0))
+        maxVal = Math.max(maxVal, voltageBand.high + 2.0)
+      }
     }
 
     const useKw = this.kind === "power" && Math.max(Math.abs(minVal), Math.abs(maxVal)) >= 1000
@@ -385,14 +583,35 @@ export const TelemetryChart = {
     const minT = this.points[0].t
     const maxT = this.points[this.points.length - 1].t
     const spanT = Math.max(maxT - minT, 1000)
+    const gapThreshold = computeGapThreshold(this.points, this.windowSeconds)
+
+    const dMin = new Date(minT)
+    const dMax = new Date(maxT)
+    const crossesMidnight =
+      dMin.getFullYear() !== dMax.getFullYear() ||
+      dMin.getMonth() !== dMax.getMonth() ||
+      dMin.getDate() !== dMax.getDate()
 
     const xOf = (t) =>
       this.points.length === 1
         ? padLeft + plotW / 2
         : padLeft + ((t - minT) / spanT) * plotW
-    const yOf = (v) => padTop + plotH - ((v - minVal) / Math.max(maxVal - minVal, 1e-6)) * plotH
+    const yOf = (v) =>
+      padTop + plotH - ((v - minVal) / Math.max(maxVal - minVal, 1e-6)) * plotH
 
-    this.plotGeom = { padLeft, padRight, padTop, padBottom, plotW, plotH, minT, maxT, spanT, xOf, yOf }
+    this.plotGeom = {
+      padLeft,
+      padRight,
+      padTop,
+      padBottom,
+      plotW,
+      plotH,
+      minT,
+      maxT,
+      spanT,
+      xOf,
+      yOf,
+    }
 
     // Horizontal gridlines & Y ticks
     const yTicks = 4
@@ -430,10 +649,41 @@ export const TelemetryChart = {
       ctx.restore()
     }
 
-    // X axis labels
+    // Nominal voltage compliance reference lines (RMS Voltage Trend)
+    if (this.kind === "voltage" && voltageBand) {
+      const bounds = [
+        { val: voltageBand.high, label: `${voltageBand.high} V`, offsetY: -5, baseline: "bottom" },
+        { val: voltageBand.low, label: `${voltageBand.low} V`, offsetY: 5, baseline: "top" },
+      ]
+
+      ctx.save()
+      ctx.font = `10px ${monoFont}`
+      ctx.textAlign = "right"
+
+      for (const b of bounds) {
+        if (b.val < minVal || b.val > maxVal) continue
+        const by = Math.round(yOf(b.val)) + 0.5
+
+        ctx.strokeStyle = boundColor
+        ctx.lineWidth = 1
+        ctx.setLineDash([5, 4])
+        ctx.beginPath()
+        ctx.moveTo(padLeft, by)
+        ctx.lineTo(padLeft + plotW, by)
+        ctx.stroke()
+
+        ctx.fillStyle = boundInk
+        ctx.textBaseline = b.baseline
+        const labelY = Math.max(padTop + 10, Math.min(padTop + plotH - 10, by + b.offsetY))
+        ctx.fillText(b.label, padLeft + plotW - 4, labelY)
+      }
+      ctx.restore()
+    }
+
+    // X axis labels in browser local timezone
     const xTicks = Math.min(4, Math.max(2, Math.floor(plotW / 120)))
+    ctx.font = `11px ${monoFont}`
     ctx.fillStyle = axisColor
-    ctx.textAlign = "center"
     ctx.textBaseline = "top"
     for (let i = 0; i <= xTicks; i++) {
       const frac = i / xTicks
@@ -442,10 +692,10 @@ export const TelemetryChart = {
       if (i === 0) ctx.textAlign = "left"
       else if (i === xTicks) ctx.textAlign = "right"
       else ctx.textAlign = "center"
-      ctx.fillText(formatClock(t, spanT), x, padTop + plotH + 8)
+      ctx.fillText(formatLocalAxisClock(t, spanT, crossesMidnight), x, padTop + plotH + 8)
     }
 
-    // Subtle area fill under primary Net Pt line
+    // Subtle segmented area fill under primary Net Pt line (respecting dropout gaps)
     if (this.kind === "power" && visible.some((s) => s.key === "pt") && this.points.length > 1) {
       const baseVal = minVal < 0 && maxVal > 0 ? 0 : minVal
       const baseY = yOf(baseVal)
@@ -454,34 +704,42 @@ export const TelemetryChart = {
 
       ctx.save()
       ctx.fillStyle = isExporting ? exportFill : totalFill
-      ctx.beginPath()
-      let started = false
-      let firstX = padLeft
-      let lastX = padLeft
-      for (const p of this.points) {
-        if (typeof p.pt !== "number") continue
-        const x = xOf(p.t)
-        const y = yOf(p.pt)
-        if (!started) {
-          ctx.moveTo(x, baseY)
-          ctx.lineTo(x, y)
-          firstX = x
-          started = true
-        } else {
-          ctx.lineTo(x, y)
+
+      let segment = []
+      const flushSegment = () => {
+        if (segment.length < 2) {
+          segment = []
+          return
         }
-        lastX = x
-      }
-      if (started) {
-        ctx.lineTo(lastX, baseY)
-        ctx.lineTo(firstX, baseY)
+        ctx.beginPath()
+        ctx.moveTo(segment[0].x, baseY)
+        for (const pt of segment) {
+          ctx.lineTo(pt.x, pt.y)
+        }
+        ctx.lineTo(segment[segment.length - 1].x, baseY)
         ctx.closePath()
         ctx.fill()
+        segment = []
       }
+
+      let prevT = null
+      for (const p of this.points) {
+        if (typeof p.pt !== "number" || Number.isNaN(p.pt)) {
+          flushSegment()
+          prevT = null
+          continue
+        }
+        if (prevT !== null && p.t - prevT > gapThreshold) {
+          flushSegment()
+        }
+        segment.push({ x: xOf(p.t), y: yOf(p.pt) })
+        prevT = p.t
+      }
+      flushSegment()
       ctx.restore()
     }
 
-    // Draw each visible line (secondary first, primary on top)
+    // Draw each visible line (secondary first, primary on top), breaking across dropout gaps
     const ordered = [...visible].sort((a, b) => Number(a.primary) - Number(b.primary))
     for (const s of ordered) {
       let strokeColor = readCssVar(s.cssVar, "#1d4ed8")
@@ -497,48 +755,64 @@ export const TelemetryChart = {
       ctx.lineCap = "round"
 
       let drawing = false
-      let plottedCount = 0
-      let singlePoint = null
+      let prevT = null
+      let segmentLen = 0
+      let segmentLast = null
+      const isolatedDots = []
 
       ctx.beginPath()
       for (const p of this.points) {
-        const v = p[s.key]
-        const valid =
-          typeof v === "number" &&
-          !Number.isNaN(v) &&
-          (this.kind !== "voltage" || v >= INACTIVE_VOLTAGE_V)
+        const valid = isPointValidForSeries(p, s, this.kind, anyVoltage)
+        const isGap = prevT !== null && p.t - prevT > gapThreshold
 
-        if (!valid) {
+        if (!valid || isGap) {
+          if (segmentLen === 1 && segmentLast) {
+            isolatedDots.push(segmentLast)
+          }
           drawing = false
-          continue
+          segmentLen = 0
+          segmentLast = null
+          if (!valid) {
+            prevT = null
+            continue
+          }
         }
 
         const x = xOf(p.t)
-        const y = yOf(v)
-        plottedCount += 1
-        singlePoint = { x, y }
+        const y = yOf(p[s.key])
 
         if (!drawing) {
           ctx.moveTo(x, y)
           drawing = true
+          segmentLen = 1
         } else {
           ctx.lineTo(x, y)
+          segmentLen += 1
         }
+        segmentLast = { x, y }
+        prevT = p.t
+      }
+
+      if (segmentLen === 1 && segmentLast) {
+        isolatedDots.push(segmentLast)
       }
       ctx.stroke()
 
-      // Single-point dot fallback so 1-sample buffers still display visibly
-      if (plottedCount === 1 && singlePoint) {
+      // Draw crisp dots for isolated single-sample readings between gaps or 1-sample buffers
+      if (isolatedDots.length > 0) {
         ctx.fillStyle = strokeColor
-        ctx.beginPath()
-        ctx.arc(singlePoint.x, singlePoint.y, 4, 0, Math.PI * 2)
-        ctx.fill()
+        const radius = this.points.length === 1 ? 4 : 2.6
+        for (const dot of isolatedDots) {
+          ctx.beginPath()
+          ctx.arc(dot.x, dot.y, radius, 0, Math.PI * 2)
+          ctx.fill()
+        }
       }
 
       ctx.restore()
     }
 
-    // Hover crosshair & tooltip
+    // Synchronized hover crosshair & tooltip
     if (this.hoverIndex !== null && this.points[this.hoverIndex]) {
       const point = this.points[this.hoverIndex]
       const hx = xOf(point.t)
@@ -552,9 +826,8 @@ export const TelemetryChart = {
       ctx.stroke()
 
       for (const s of visible) {
+        if (!isPointValidForSeries(point, s, this.kind, anyVoltage)) continue
         const v = point[s.key]
-        if (typeof v !== "number" || Number.isNaN(v)) continue
-        if (this.kind === "voltage" && v < INACTIVE_VOLTAGE_V) continue
 
         let dotColor = readCssVar(s.cssVar, "#1d4ed8")
         if (s.key === "pt") {
@@ -571,29 +844,31 @@ export const TelemetryChart = {
       }
       ctx.restore()
 
-      this.renderTooltip(point, visible, hx, width)
+      this.renderTooltip(point, visible, anyVoltage, hx, width)
     } else {
       this.tooltipEl.classList.add("hidden")
     }
   },
 
-  renderTooltip(point, visible, hx, width) {
-    const timeStr = `${formatClock(point.t, 0)} UTC`
+  renderTooltip(point, visible, anyVoltage, hx, width) {
+    const timeStr = formatLocalTooltipTime(point.t)
     const rowsHtml = visible
       .map((s) => {
+        if (!isPointValidForSeries(point, s, this.kind, anyVoltage)) return ""
         const v = point[s.key]
-        if (typeof v !== "number" || Number.isNaN(v)) return ""
-        if (this.kind === "voltage" && v < INACTIVE_VOLTAGE_V) return ""
         let color = readCssVar(s.cssVar, "#60a5fa")
         if (s.key === "pt") {
-          color = v < 0 ? readCssVar("--tv-export", "#34d399") : readCssVar("--tv-import", "#60a5fa")
+          color =
+            v < 0
+              ? readCssVar("--tv-export", "#34d399")
+              : readCssVar("--tv-import", "#60a5fa")
         }
         return `<div class="flex items-center justify-between gap-4 py-0.5">
           <span class="inline-flex items-center gap-1.5 opacity-85">
             <span style="background:${color}" class="inline-block h-2 w-2 rounded-full"></span>
             ${s.label}
           </span>
-          <span class="tv-mono font-semibold">${formatTooltipValue(v, this.kind)}</span>
+          <span class="tv-mono font-semibold">${formatMetricValue(v, this.kind)}</span>
         </div>`
       })
       .filter(Boolean)
@@ -610,9 +885,11 @@ export const TelemetryChart = {
     `
     this.tooltipEl.classList.remove("hidden")
 
-    const tooltipW = this.tooltipEl.offsetWidth || 176
+    const tooltipW = this.tooltipEl.offsetWidth || 184
     const placeLeft = hx + 14 + tooltipW > width
-    const leftPx = placeLeft ? Math.max(8, hx - tooltipW - 14) : Math.min(width - tooltipW - 8, hx + 14)
+    const leftPx = placeLeft
+      ? Math.max(8, hx - tooltipW - 14)
+      : Math.min(width - tooltipW - 8, hx + 14)
     this.tooltipEl.style.left = `${leftPx}px`
   },
 }

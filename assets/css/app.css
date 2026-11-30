@@ -107,6 +107,8 @@
   /* Chart Canvas Tokens */
   --tv-chart-grid: rgba(15, 23, 34, 0.08);
   --tv-chart-zero: rgba(15, 23, 34, 0.28);
+  --tv-chart-bound: rgba(180, 83, 9, 0.34);
+  --tv-chart-bound-ink: rgba(180, 83, 9, 0.78);
   --tv-chart-axis: #5c6d82;
   --tv-chart-total: #1d4ed8;
   --tv-chart-total-fill: rgba(29, 78, 216, 0.10);
@@ -181,6 +183,8 @@
 
   --tv-chart-grid: rgba(226, 232, 240, 0.08);
   --tv-chart-zero: rgba(226, 232, 240, 0.28);
+  --tv-chart-bound: rgba(251, 191, 36, 0.30);
+  --tv-chart-bound-ink: rgba(251, 191, 36, 0.72);
   --tv-chart-axis: #8fa3bd;
   --tv-chart-total: #60a5fa;
   --tv-chart-total-fill: rgba(96, 165, 250, 0.14);
