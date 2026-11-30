@@ -70,12 +70,20 @@ if config_env() == :prod do
       You can generate one by calling: mix phx.gen.secret
       """
 
-  host = System.get_env("PHX_HOST") || "example.com"
+  host = System.get_env("PHX_HOST") || "localhost"
+  port = String.to_integer(System.get_env("PORT", "4000"))
+  force_ssl = System.get_env("FORCE_SSL") in ~w(true 1)
+  scheme = System.get_env("PHX_SCHEME") || if(force_ssl, do: "https", else: "http")
+  default_url_port = if(scheme == "https", do: 443, else: port)
 
+  url_port =
+    String.to_integer(System.get_env("PHX_URL_PORT") || Integer.to_string(default_url_port))
+
+  config :trivoltex, :force_ssl, force_ssl
   config :trivoltex, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
 
   config :trivoltex, TrivoltexWeb.Endpoint,
-    url: [host: host, port: 443, scheme: "https"],
+    url: [host: host, port: url_port, scheme: scheme],
     http: [
       # Enable IPv6 and bind on all interfaces.
       # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.

@@ -15,6 +15,14 @@ defmodule TrivoltexWeb.Endpoint do
     websocket: [connect_info: [session: @session_options]],
     longpoll: [connect_info: [session: @session_options]]
 
+  @ssl_opts Plug.SSL.init(
+              rewrite_on: [:x_forwarded_proto],
+              host: {__MODULE__, :host, []},
+              exclude: [hosts: ["localhost", "127.0.0.1"]]
+            )
+
+  plug :force_ssl
+
   # Serve at "/" the static files from "priv/static" directory.
   #
   # When code reloading is disabled (e.g., in production),
@@ -52,4 +60,12 @@ defmodule TrivoltexWeb.Endpoint do
   plug Plug.Head
   plug Plug.Session, @session_options
   plug TrivoltexWeb.Router
+
+  defp force_ssl(conn, _opts) do
+    if Application.get_env(:trivoltex, :force_ssl, false) do
+      Plug.SSL.call(conn, @ssl_opts)
+    else
+      conn
+    end
+  end
 end
