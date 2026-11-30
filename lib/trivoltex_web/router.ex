@@ -18,6 +18,11 @@ defmodule TrivoltexWeb.Router do
     pipe_through :browser
 
     get "/", PageController, :home
+
+    live "/devices", DeviceLive.Index, :index
+    live "/devices/new", DeviceLive.Form, :new
+    live "/devices/:id", DeviceLive.Show, :show
+    live "/devices/:id/edit", DeviceLive.Form, :edit
   end
 
   scope "/api/v1", TrivoltexWeb do

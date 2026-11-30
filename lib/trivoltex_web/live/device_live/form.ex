@@ -1,0 +1,96 @@
+defmodule TrivoltexWeb.DeviceLive.Form do
+  use TrivoltexWeb, :live_view
+
+  alias Trivoltex.Energy
+  alias Trivoltex.Energy.Device
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app flash={@flash}>
+      <.header>
+        {@page_title}
+        <:subtitle>Use this form to manage device records in your database.</:subtitle>
+      </.header>
+
+      <.form for={@form} id="device-form" phx-change="validate" phx-submit="save">
+        <.input field={@form[:ref]} type="number" label="Ref" />
+        <.input field={@form[:name]} type="text" label="Name" />
+        <.input field={@form[:description]} type="textarea" label="Description" />
+        <footer>
+          <.button phx-disable-with="Saving..." variant="primary">Save Device</.button>
+          <.button navigate={return_path(@return_to, @device)}>Cancel</.button>
+        </footer>
+      </.form>
+    </Layouts.app>
+    """
+  end
+
+  @impl true
+  def mount(params, _session, socket) do
+    {:ok,
+     socket
+     |> assign(:return_to, return_to(params["return_to"]))
+     |> apply_action(socket.assigns.live_action, params)}
+  end
+
+  defp return_to("show"), do: "show"
+  defp return_to(_), do: "index"
+
+  defp apply_action(socket, :edit, %{"id" => id}) do
+    device = Energy.get_device!(id)
+
+    socket
+    |> assign(:page_title, "Edit Device")
+    |> assign(:device, device)
+    |> assign(:form, to_form(Energy.change_device(device)))
+  end
+
+  defp apply_action(socket, :new, _params) do
+    device = %Device{}
+
+    socket
+    |> assign(:page_title, "New Device")
+    |> assign(:device, device)
+    |> assign(:form, to_form(Energy.change_device(device)))
+  end
+
+  @impl true
+  def handle_event("validate", %{"device" => device_params}, socket) do
+    changeset = Energy.change_device(socket.assigns.device, device_params)
+    {:noreply, assign(socket, form: to_form(changeset, action: :validate))}
+  end
+
+  def handle_event("save", %{"device" => device_params}, socket) do
+    save_device(socket, socket.assigns.live_action, device_params)
+  end
+
+  defp save_device(socket, :edit, device_params) do
+    case Energy.update_device(socket.assigns.device, device_params) do
+      {:ok, device} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "Device updated successfully")
+         |> push_navigate(to: return_path(socket.assigns.return_to, device))}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:noreply, assign(socket, form: to_form(changeset))}
+    end
+  end
+
+  defp save_device(socket, :new, device_params) do
+    case Energy.create_device(device_params) do
+      {:ok, device} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "Device created successfully")
+         |> push_navigate(to: return_path(socket.assigns.return_to, device))}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:noreply, assign(socket, form: to_form(changeset))}
+    end
+  end
+
+  defp return_path("index", _device), do: ~p"/devices"
+  defp return_path("show", device), do: ~p"/devices/#{device}"
+end
