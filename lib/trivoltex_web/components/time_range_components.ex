@@ -128,7 +128,7 @@ defmodule TrivoltexWeb.TimeRangeComponents do
           aria-label={gettext("Custom time range")}
           phx-window-keydown="close_range_picker"
           phx-key="Escape"
-          class="fixed top-20 left-1/2 z-50 w-[min(92vw,420px)] -translate-x-1/2 overflow-hidden rounded-lg border border-[var(--tv-border-strong)] bg-[var(--tv-surface)] shadow-2xl"
+          class="fixed top-16 left-1/2 z-50 w-[min(94vw,460px)] -translate-x-1/2 overflow-hidden rounded-lg border border-[var(--tv-border-strong)] bg-[var(--tv-surface)] shadow-2xl"
         >
           <div class="flex items-center justify-between gap-2 border-b border-[var(--tv-border)] px-4 py-3">
             <div class="flex min-w-0 items-center gap-2">
@@ -156,47 +156,64 @@ defmodule TrivoltexWeb.TimeRangeComponents do
             phx-submit="apply_custom_range"
             class="space-y-3.5 p-4"
           >
-            <div class="space-y-1">
-              <label
-                for="range-from-input"
-                class="block text-xs font-semibold text-[var(--tv-ink-secondary)]"
-              >
-                {gettext("From")}
-              </label>
-              <input
-                type="text"
-                id="range-from-input"
-                name={@range_form[:from].name}
-                value={@range_form[:from].value}
-                placeholder="YYYY-MM-DD HH:mm"
-                autocomplete="off"
-                spellcheck="false"
-                class="tv-mono w-full rounded-md border border-[var(--tv-border)] bg-[var(--tv-canvas)] px-3 py-2 text-sm text-[var(--tv-ink)] placeholder:text-[var(--tv-ink-muted)] focus:border-[var(--tv-accent)] focus:outline-none"
-              />
-            </div>
+            <%!-- Interactive Calendar Date Range Picker (synced with From/To inputs) --%>
+            <div
+              id="time-range-calendar"
+              phx-update="ignore"
+              data-i18n={
+                Jason.encode!(%{
+                  prevMonth: gettext("Previous month"),
+                  nextMonth: gettext("Next month"),
+                  yesterday: gettext("Yesterday"),
+                  last7d: gettext("Last 7 days"),
+                  thisMonth: gettext("This month"),
+                  lastMonth: gettext("Last month"),
+                  pickEndDate: gettext("Select end date"),
+                  clickToSelectRange: gettext("Click start and end dates")
+                })
+              }
+              class="rounded-md border border-[var(--tv-border)] bg-[var(--tv-canvas)]/60 p-3"
+            />
 
-            <div class="space-y-1">
-              <label
-                for="range-to-input"
-                class="block text-xs font-semibold text-[var(--tv-ink-secondary)]"
-              >
-                {gettext("To")}
-              </label>
-              <input
-                type="text"
-                id="range-to-input"
-                name={@range_form[:to].name}
-                value={@range_form[:to].value}
-                placeholder="YYYY-MM-DD HH:mm"
-                autocomplete="off"
-                spellcheck="false"
-                class="tv-mono w-full rounded-md border border-[var(--tv-border)] bg-[var(--tv-canvas)] px-3 py-2 text-sm text-[var(--tv-ink)] placeholder:text-[var(--tv-ink-muted)] focus:border-[var(--tv-accent)] focus:outline-none"
-              />
-            </div>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div class="space-y-1">
+                <label
+                  for="range-from-input"
+                  class="block text-xs font-semibold text-[var(--tv-ink-secondary)]"
+                >
+                  {gettext("From")}
+                </label>
+                <input
+                  type="text"
+                  id="range-from-input"
+                  name={@range_form[:from].name}
+                  value={@range_form[:from].value}
+                  placeholder="YYYY-MM-DD HH:mm"
+                  autocomplete="off"
+                  spellcheck="false"
+                  class="tv-mono w-full rounded-md border border-[var(--tv-border)] bg-[var(--tv-canvas)] px-2.5 py-1.5 text-xs text-[var(--tv-ink)] placeholder:text-[var(--tv-ink-muted)] focus:border-[var(--tv-accent)] focus:outline-none"
+                />
+              </div>
 
-            <p class="tv-mono text-[11px] text-[var(--tv-ink-muted)]">
-              {gettext("Local time format: YYYY-MM-DD HH:mm")}
-            </p>
+              <div class="space-y-1">
+                <label
+                  for="range-to-input"
+                  class="block text-xs font-semibold text-[var(--tv-ink-secondary)]"
+                >
+                  {gettext("To")}
+                </label>
+                <input
+                  type="text"
+                  id="range-to-input"
+                  name={@range_form[:to].name}
+                  value={@range_form[:to].value}
+                  placeholder="YYYY-MM-DD HH:mm"
+                  autocomplete="off"
+                  spellcheck="false"
+                  class="tv-mono w-full rounded-md border border-[var(--tv-border)] bg-[var(--tv-canvas)] px-2.5 py-1.5 text-xs text-[var(--tv-ink)] placeholder:text-[var(--tv-ink-muted)] focus:border-[var(--tv-accent)] focus:outline-none"
+                />
+              </div>
+            </div>
 
             <div
               :if={@range_error}
