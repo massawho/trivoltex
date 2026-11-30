@@ -7,7 +7,7 @@ Supports device management via LiveView and reading ingestion for SM-31W and SM-
 ## Prerequisites
 
 - Docker & Docker Compose, **or**
-- Elixir `~> 1.17` and PostgreSQL `17`
+- Elixir `1.20` (OTP 29) and PostgreSQL `17`
 
 ## Getting Started (Docker Compose)
 
