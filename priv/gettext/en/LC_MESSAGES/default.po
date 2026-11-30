@@ -1,0 +1,806 @@
+## "msgid"s in this file come from POT (.pot) files.
+###
+### Do not add, change, or remove "msgid"s manually here as
+### they're tied to the ones in the corresponding POT file
+### (with the same domain).
+###
+### Use "mix gettext.extract --merge" or "mix gettext.merge"
+### to merge POT files into PO files.
+msgid ""
+msgstr ""
+"Language: en\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1012
+#, elixir-autogen, elixir-format
+msgid "%{count} active"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:522
+#, elixir-autogen, elixir-format
+msgid "%{count} meter"
+msgid_plural "%{count} meters"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1368
+#, elixir-autogen, elixir-format
+msgid "%{count} register"
+msgid_plural "%{count} registers"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1545
+#, elixir-autogen, elixir-format
+msgid "%{count} samples"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:327
+#, elixir-autogen, elixir-format
+msgid "%{device_name} · Telemetry"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:528
+#, elixir-autogen, elixir-format
+msgid "%{reported}/%{total} registers"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1544
+#, elixir-autogen, elixir-format
+msgid "1 sample"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1560
+#, elixir-autogen, elixir-format
+msgid "15m"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1561
+#, elixir-autogen, elixir-format
+msgid "1h"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1563
+#, elixir-autogen, elixir-format
+msgid "24h"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1562
+#, elixir-autogen, elixir-format
+msgid "6h"
+msgstr ""
+
+#: lib/trivoltex_web/components/core_components.ex:326
+#, elixir-autogen, elixir-format
+msgid "Actions"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1046
+#, elixir-autogen, elixir-format
+msgid "Active Power"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:964
+#, elixir-autogen, elixir-format
+msgid "Active Power Trend"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:731
+#, elixir-autogen, elixir-format
+msgid "Active power register only"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1542
+#, elixir-autogen, elixir-format
+msgid "Active power time series chart"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:721
+#: lib/trivoltex_web/live/dashboard_live.ex:1057
+#, elixir-autogen, elixir-format
+msgid "Apparent"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/index.ex:36
+#, elixir-autogen, elixir-format
+msgid "Are you sure?"
+msgstr ""
+
+#: lib/trivoltex_web/components/layouts.ex:142
+#: lib/trivoltex_web/components/layouts.ex:157
+#, elixir-autogen, elixir-format
+msgid "Attempting to reconnect"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:863
+#, elixir-autogen, elixir-format
+msgid "Awaiting ept_c, ept_g, or ept"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/show.ex:14
+#, elixir-autogen, elixir-format
+msgid "Back to devices"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/form.ex:24
+#, elixir-autogen, elixir-format
+msgid "Cancel"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:432
+#, elixir-autogen, elixir-format
+msgid "Close device switcher"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1383
+#, elixir-autogen, elixir-format
+msgid "Close diagnostics drawer"
+msgstr ""
+
+#: lib/trivoltex_web/components/layouts.ex:268
+#, elixir-autogen, elixir-format
+msgid "Color theme"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1567
+#, elixir-autogen, elixir-format
+msgid "Con − Gen"
+msgstr ""
+
+#: lib/trivoltex_web/components/layouts.ex:134
+#, elixir-autogen, elixir-format
+msgid "Connection lost"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:771
+#, elixir-autogen, elixir-format
+msgid "Consumed"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:842
+#, elixir-autogen, elixir-format
+msgid "Cumulative Active Energy"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1045
+#, elixir-autogen, elixir-format
+msgid "Current"
+msgstr ""
+
+#: lib/trivoltex_web/components/layouts.ex:306
+#, elixir-autogen, elixir-format
+msgid "Dark theme"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/index.ex:38
+#, elixir-autogen, elixir-format
+msgid "Delete"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/form.ex:19
+#: lib/trivoltex_web/live/device_live/index.ex:26
+#: lib/trivoltex_web/live/device_live/show.ex:26
+#, elixir-autogen, elixir-format
+msgid "Description"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/show.ex:11
+#, elixir-autogen, elixir-format
+msgid "Device %{id}"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/form.ex:88
+#, elixir-autogen, elixir-format
+msgid "Device created successfully"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/form.ex:75
+#, elixir-autogen, elixir-format
+msgid "Device updated successfully"
+msgstr ""
+
+#: lib/trivoltex_web/components/layouts.ex:92
+#, elixir-autogen, elixir-format
+msgid "Devices"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:583
+#, elixir-autogen, elixir-format
+msgid "Diagnostics"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1436
+#, elixir-autogen, elixir-format
+msgid "ESC to close"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/index.ex:31
+#, elixir-autogen, elixir-format
+msgid "Edit"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/form.ex:46
+#, elixir-autogen, elixir-format
+msgid "Edit Device"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/show.ex:18
+#, elixir-autogen, elixir-format
+msgid "Edit device"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1435
+#, elixir-autogen, elixir-format
+msgid "Empty register groups hidden automatically"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:741
+#, elixir-autogen, elixir-format
+msgid "Energy Totals"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:860
+#, elixir-autogen, elixir-format
+msgid "Energy accumulation registers not reported by this device."
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1365
+#, elixir-autogen, elixir-format
+msgid "Engineering Diagnostics"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1356
+#, elixir-autogen, elixir-format
+msgid "Engineering diagnostics registers"
+msgstr ""
+
+#: lib/trivoltex_web/components/layouts.ex:216
+#, elixir-autogen, elixir-format
+msgid "English"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1463
+#, elixir-autogen, elixir-format
+msgid "Exporting"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:911
+#, elixir-autogen, elixir-format
+msgid "Frequency"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1568
+#, elixir-autogen, elixir-format
+msgid "Gen = Con"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1566
+#, elixir-autogen, elixir-format
+msgid "Gen − Con"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:787
+#, elixir-autogen, elixir-format
+msgid "Generated"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:870
+#, elixir-autogen, elixir-format
+msgid "Grid Health"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1316
+#, elixir-autogen, elixir-format
+msgid "Hide details"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:958
+#, elixir-autogen, elixir-format
+msgid "Historical telemetry trends"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:542
+#, elixir-autogen, elixir-format
+msgid "History window"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1455
+#, elixir-autogen, elixir-format
+msgid "Importing"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1291
+#, elixir-autogen, elixir-format
+msgid "Inactive channels (< 5.0 V):"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1530
+#, elixir-autogen, elixir-format
+msgid "Ingestion Endpoint"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1317
+#, elixir-autogen, elixir-format
+msgid "Inspect raw"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:929
+#, elixir-autogen, elixir-format
+msgid "Internal Temp"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:640
+#, elixir-autogen, elixir-format
+msgid "LIVE"
+msgstr ""
+
+#: lib/trivoltex_web/components/layouts.ex:174
+#, elixir-autogen, elixir-format
+msgid "Language"
+msgstr ""
+
+#: lib/trivoltex_web/components/layouts.ex:294
+#, elixir-autogen, elixir-format
+msgid "Light theme"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1576
+#, elixir-autogen, elixir-format
+msgid "Line-to-Line Angles"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/index.ex:11
+#: lib/trivoltex_web/live/device_live/index.ex:50
+#, elixir-autogen, elixir-format
+msgid "Listing Devices"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:605
+#, elixir-autogen, elixir-format
+msgid "Live stream active — click to pause updates"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1020
+#, elixir-autogen, elixir-format
+msgid "Load Share"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:504
+#, elixir-autogen, elixir-format
+msgid "Load more"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:510
+#, elixir-autogen, elixir-format
+msgid "Manage devices"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:337
+#, elixir-autogen, elixir-format
+msgid "Meter selection and time range"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:853
+#, elixir-autogen, elixir-format
+msgid "Metering Mode"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/form.ex:18
+#: lib/trivoltex_web/live/device_live/index.ex:25
+#: lib/trivoltex_web/live/device_live/show.ex:25
+#, elixir-autogen, elixir-format
+msgid "Name"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:679
+#, elixir-autogen, elixir-format
+msgid "Net Active Power"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:814
+#, elixir-autogen, elixir-format
+msgid "Net Balanced"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:818
+#, elixir-autogen, elixir-format
+msgid "Net Energy Balance"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:806
+#, elixir-autogen, elixir-format
+msgid "Net Export"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:810
+#, elixir-autogen, elixir-format
+msgid "Net Import"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1549
+#, elixir-autogen, elixir-format
+msgid "Net Pt"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/form.ex:55
+#: lib/trivoltex_web/live/device_live/index.ex:14
+#, elixir-autogen, elixir-format
+msgid "New Device"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1547
+#, elixir-autogen, elixir-format
+msgid "No active channels reported in this time window"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1276
+#, elixir-autogen, elixir-format
+msgid "No energized phase channels detected (all phase RMS voltages are below 5.0 V or unreported)."
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1487
+#, elixir-autogen, elixir-format
+msgid "No energy meters registered"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:373
+#, elixir-autogen, elixir-format
+msgid "No meter selected"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:450
+#, elixir-autogen, elixir-format
+msgid "No meters match \"%{query}\"."
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1470
+#, elixir-autogen, elixir-format
+msgid "No power data"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:656
+#, elixir-autogen, elixir-format
+msgid "No readings yet"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1546
+#, elixir-autogen, elixir-format
+msgid "No samples in this time window — waiting for live telemetry"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1302
+#, elixir-autogen, elixir-format
+msgid "No signal"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:624
+#, elixir-autogen, elixir-format
+msgid "PAUSED"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1063
+#, elixir-autogen, elixir-format
+msgid "PF"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1577
+#, elixir-autogen, elixir-format
+msgid "Per-Phase Active Energy"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1009
+#, elixir-autogen, elixir-format
+msgid "Per-Phase Balance"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1003
+#, elixir-autogen, elixir-format
+msgid "Per-phase electrical balance"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1043
+#, elixir-autogen, elixir-format
+msgid "Phase"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1550
+#: lib/trivoltex_web/live/dashboard_live.ex:1571
+#, elixir-autogen, elixir-format
+msgid "Phase A"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1587
+#, elixir-autogen, elixir-format
+msgid "Phase A Active"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1581
+#, elixir-autogen, elixir-format
+msgid "Phase A Angle"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1590
+#, elixir-autogen, elixir-format
+msgid "Phase A Reactive"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1575
+#, elixir-autogen, elixir-format
+msgid "Phase Angles"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1551
+#: lib/trivoltex_web/live/dashboard_live.ex:1572
+#, elixir-autogen, elixir-format
+msgid "Phase B"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1588
+#, elixir-autogen, elixir-format
+msgid "Phase B Active"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1582
+#, elixir-autogen, elixir-format
+msgid "Phase B Angle"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1591
+#, elixir-autogen, elixir-format
+msgid "Phase B Reactive"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1552
+#: lib/trivoltex_web/live/dashboard_live.ex:1573
+#, elixir-autogen, elixir-format
+msgid "Phase C"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1589
+#, elixir-autogen, elixir-format
+msgid "Phase C Active"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1583
+#, elixir-autogen, elixir-format
+msgid "Phase C Angle"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1592
+#, elixir-autogen, elixir-format
+msgid "Phase C Reactive"
+msgstr ""
+
+#: lib/trivoltex_web/components/layouts.ex:183
+#, elixir-autogen, elixir-format
+msgid "Portuguese (Brazil)"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:883
+#, elixir-autogen, elixir-format
+msgid "Power Factor"
+msgstr ""
+
+#: lib/trivoltex_web/components/layouts.ex:64
+#, elixir-autogen, elixir-format
+msgid "Primary"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:672
+#, elixir-autogen, elixir-format
+msgid "Primary electrical telemetry"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:983
+#, elixir-autogen, elixir-format
+msgid "RMS Voltage Trend"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1543
+#, elixir-autogen, elixir-format
+msgid "RMS voltage time series chart"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:710
+#: lib/trivoltex_web/live/dashboard_live.ex:1051
+#, elixir-autogen, elixir-format
+msgid "Reactive"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1578
+#, elixir-autogen, elixir-format
+msgid "Reactive Energy"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/form.ex:17
+#: lib/trivoltex_web/live/device_live/index.ex:24
+#: lib/trivoltex_web/live/device_live/show.ex:24
+#, elixir-autogen, elixir-format
+msgid "Ref"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1496
+#, elixir-autogen, elixir-format
+msgid "Register Device"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1490
+#, elixir-autogen, elixir-format
+msgid "Register your first device with its external reference ID to begin streaming real-time three-phase telemetry."
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:640
+#, elixir-autogen, elixir-format
+msgid "STANDBY"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/form.ex:22
+#, elixir-autogen, elixir-format
+msgid "Save Device"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/form.ex:21
+#, elixir-autogen, elixir-format
+msgid "Saving..."
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:419
+#, elixir-autogen, elixir-format
+msgid "Search %{count} meter by name or reference..."
+msgid_plural "Search %{count} meters by name or reference..."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1065
+#, elixir-autogen, elixir-format
+msgid "Share"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/index.ex:29
+#, elixir-autogen, elixir-format
+msgid "Show"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/show.ex:36
+#, elixir-autogen, elixir-format
+msgid "Show Device"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:488
+#, elixir-autogen, elixir-format
+msgid "Showing %{shown} of %{count} meter"
+msgid_plural "Showing %{shown} of %{count} meters"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:604
+#, elixir-autogen, elixir-format
+msgid "Stream paused — click to resume live telemetry"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1520
+#, elixir-autogen, elixir-format
+msgid "Subscribed to %{topic}. Metrics and trend charts appear automatically on the first reading."
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:396
+#, elixir-autogen, elixir-format
+msgid "Switch energy meter"
+msgstr ""
+
+#: lib/trivoltex_web/components/layouts.ex:214
+#, elixir-autogen, elixir-format
+msgid "Switch language to English"
+msgstr ""
+
+#: lib/trivoltex_web/components/layouts.ex:181
+#, elixir-autogen, elixir-format
+msgid "Switch language to Portuguese (Brazil)"
+msgstr ""
+
+#: lib/trivoltex_web/components/layouts.ex:282
+#, elixir-autogen, elixir-format
+msgid "System theme"
+msgstr ""
+
+#: lib/trivoltex_web/components/layouts.ex:77
+#: lib/trivoltex_web/live/dashboard_live.ex:21
+#: lib/trivoltex_web/live/dashboard_live.ex:326
+#, elixir-autogen, elixir-format
+msgid "Telemetry"
+msgstr ""
+
+#: lib/trivoltex_web/components/layouts.ex:149
+#, elixir-autogen, elixir-format
+msgid "Telemetry stream interrupted"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/show.ex:12
+#, elixir-autogen, elixir-format
+msgid "This is a device record from your database."
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1179
+#, elixir-autogen, elixir-format
+msgid "Total"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:944
+#, elixir-autogen, elixir-format
+msgid "Total Current"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1593
+#, elixir-autogen, elixir-format
+msgid "Total Reactive"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:855
+#, elixir-autogen, elixir-format
+msgid "Totalizer"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1553
+#, elixir-autogen, elixir-format
+msgid "Ua (L1)"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1584
+#, elixir-autogen, elixir-format
+msgid "Ua–Ub Angle"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1585
+#, elixir-autogen, elixir-format
+msgid "Ua–Uc Angle"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1554
+#, elixir-autogen, elixir-format
+msgid "Ub (L2)"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1586
+#, elixir-autogen, elixir-format
+msgid "Ub–Uc Angle"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1555
+#, elixir-autogen, elixir-format
+msgid "Uc (L3)"
+msgstr ""
+
+#: lib/trivoltex_web/components/layouts.ex:305
+#, elixir-autogen, elixir-format
+msgid "Use dark theme"
+msgstr ""
+
+#: lib/trivoltex_web/components/layouts.ex:293
+#, elixir-autogen, elixir-format
+msgid "Use light theme"
+msgstr ""
+
+#: lib/trivoltex_web/components/layouts.ex:281
+#, elixir-autogen, elixir-format
+msgid "Use system theme"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/form.ex:13
+#, elixir-autogen, elixir-format
+msgid "Use this form to manage device records in your database."
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1044
+#, elixir-autogen, elixir-format
+msgid "Voltage"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1517
+#, elixir-autogen, elixir-format
+msgid "Waiting for telemetry from %{device_name}"
+msgstr ""
+
+#: lib/trivoltex_web/components/core_components.ex:57
+#, elixir-autogen, elixir-format
+msgid "close"
+msgstr ""
