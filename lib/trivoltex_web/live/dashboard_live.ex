@@ -1,11 +1,15 @@
 defmodule TrivoltexWeb.DashboardLive do
   use TrivoltexWeb, :live_view
 
+  import TrivoltexWeb.TimeRangeComponents
+
   alias Trivoltex.Energy
   alias Trivoltex.Energy.Reading
   alias Trivoltex.Energy.Telemetry
+  alias Trivoltex.Energy.TimeRange
 
   @switcher_page_size 50
+  @default_preset "1h"
 
   @impl true
   def mount(_params, _session, socket) do
@@ -15,14 +19,23 @@ defmodule TrivoltexWeb.DashboardLive do
 
     devices = Energy.search_devices("", limit: @switcher_page_size)
     total_devices = Energy.count_devices("")
+    default_tz = TimeRange.default_timezone()
+    initial_range = TimeRange.build_preset(@default_preset, default_tz, DateTime.utc_now(), false)
 
     socket =
       socket
       |> assign(:page_title, gettext("Telemetry"))
       |> assign(:selected_device, nil)
-      |> assign(:window, "1h")
-      |> assign(:windows, Telemetry.windows())
+      |> assign(:timezone, default_tz)
+      |> assign(:time_range, initial_range)
+      |> assign(:previous_preset, @default_preset)
+      |> assign(:presets, TimeRange.presets())
+      |> assign(:range_picker_open, false)
+      |> assign(:range_form, range_form_for(initial_range))
+      |> assign(:range_error, nil)
+      |> assign(:bucket_spec, TimeRange.bucket_spec(initial_range))
       |> assign(:latest_reading, nil)
+      |> assign(:device_has_any_readings?, false)
       |> assign(:chart_points, [])
       |> assign(:has_series_loaded?, false)
       |> assign(:stream_connected?, connected?(socket))
@@ -45,32 +58,55 @@ defmodule TrivoltexWeb.DashboardLive do
 
   @impl true
   def handle_params(params, _uri, socket) do
-    window = Telemetry.normalize_window(params["window"])
-    requested_device_id = params["device_id"]
+    tz = socket.assigns.timezone
 
-    {selected_device, needs_url_sync?} = resolve_device(requested_device_id)
+    {time_range, had_canonical_range?} =
+      TimeRange.from_params(params,
+        default_preset: @default_preset,
+        timezone: tz,
+        today_full_day?: false
+      )
+
+    requested_device_id = params["device_id"]
+    {selected_device, device_needs_sync?} = resolve_device(requested_device_id)
 
     prev_device_id = socket.assigns.selected_device && socket.assigns.selected_device.id
-    prev_window = socket.assigns.window
     next_device_id = selected_device && selected_device.id
-
     device_changed? = prev_device_id != next_device_id
+    range_changed? = time_range_changed?(socket.assigns.time_range, time_range)
 
     reloading_series? =
       not socket.assigns.has_series_loaded? or
         device_changed? or
-        prev_window != window
+        range_changed?
+
+    next_previous_preset =
+      if time_range.mode == :preset and is_binary(time_range.preset) do
+        time_range.preset
+      else
+        socket.assigns.previous_preset
+      end
+
+    needs_url_sync? =
+      device_needs_sync? or
+        (not is_nil(selected_device) and params["device_id"] != selected_device.id) or
+        not had_canonical_range? or
+        Map.has_key?(params, "window")
 
     socket =
       socket
       |> assign(:selected_device, selected_device)
-      |> assign(:window, window)
+      |> assign(:time_range, time_range)
+      |> assign(:previous_preset, next_previous_preset)
+      |> assign(:range_picker_open, false)
+      |> assign(:range_error, nil)
+      |> assign(:range_form, range_form_for(time_range))
       |> assign(:device_switcher_open, false)
       |> assign(:page_title, page_title_for(selected_device))
       |> maybe_reset_stream_state(reloading_series?, device_changed?)
-      |> maybe_load_device_telemetry(selected_device, window, reloading_series?)
+      |> maybe_load_device_telemetry(selected_device, time_range, reloading_series?)
       |> maybe_close_empty_diagnostics()
-      |> maybe_sync_url(selected_device, window, needs_url_sync?, params)
+      |> maybe_sync_url(selected_device, time_range, needs_url_sync?)
 
     {:noreply, socket}
   end
@@ -89,6 +125,7 @@ defmodule TrivoltexWeb.DashboardLive do
       if next_open do
         socket
         |> assign(:diagnostics_open, false)
+        |> assign(:range_picker_open, false)
         |> refresh_device_stream(socket.assigns.device_search, @switcher_page_size)
         |> assign(:device_switcher_open, true)
       else
@@ -115,18 +152,146 @@ defmodule TrivoltexWeb.DashboardLive do
     {:noreply,
      socket
      |> assign(:device_switcher_open, false)
-     |> push_patch(to: dashboard_path(device_id, socket.assigns.window))}
+     |> push_patch(to: dashboard_path(device_id, socket.assigns.time_range))}
   end
 
-  def handle_event("select_window", %{"window" => window}, socket) do
-    normalized = Telemetry.normalize_window(window)
+  def handle_event("set_timezone", %{"tz" => raw_tz}, socket) do
+    next_tz = TimeRange.normalize_timezone(raw_tz)
+
+    if next_tz != socket.assigns.timezone do
+      next_range = rebuild_range_for_timezone(socket.assigns.time_range, next_tz)
+
+      socket =
+        socket
+        |> assign(:timezone, next_tz)
+        |> assign(:time_range, next_range)
+        |> assign(:range_form, range_form_for(next_range))
+        |> maybe_load_device_telemetry(socket.assigns.selected_device, next_range, true)
+
+      {:noreply, socket}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("select_range_preset", %{"range" => preset}, socket) do
+    next_range =
+      TimeRange.build_preset(preset, socket.assigns.timezone, DateTime.utc_now(), false)
 
     case socket.assigns.selected_device do
       nil ->
-        {:noreply, assign(socket, :window, normalized)}
+        {:noreply,
+         socket
+         |> assign(:time_range, next_range)
+         |> assign(:previous_preset, next_range.preset)
+         |> assign(:range_picker_open, false)
+         |> assign(:range_error, nil)
+         |> assign(:range_form, range_form_for(next_range))}
 
       device ->
-        {:noreply, push_patch(socket, to: dashboard_path(device.id, normalized))}
+        {:noreply,
+         socket
+         |> assign(:range_picker_open, false)
+         |> assign(:range_error, nil)
+         |> push_patch(to: dashboard_path(device.id, next_range))}
+    end
+  end
+
+  def handle_event("select_range", %{"from" => from_str, "to" => to_str}, socket) do
+    case TimeRange.parse_iso_pair(from_str, to_str) do
+      {:ok, from_utc, to_utc} ->
+        custom_range = TimeRange.build_custom(from_utc, to_utc, socket.assigns.timezone)
+
+        case socket.assigns.selected_device do
+          nil ->
+            {:noreply, assign(socket, :time_range, custom_range)}
+
+          device ->
+            {:noreply, push_patch(socket, to: dashboard_path(device.id, custom_range))}
+        end
+
+      :error ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_event("reset_range", _params, socket) do
+    preset = socket.assigns.previous_preset || @default_preset
+
+    next_range =
+      TimeRange.build_preset(preset, socket.assigns.timezone, DateTime.utc_now(), false)
+
+    case socket.assigns.selected_device do
+      nil ->
+        {:noreply,
+         socket
+         |> assign(:time_range, next_range)
+         |> assign(:range_picker_open, false)
+         |> assign(:range_error, nil)
+         |> assign(:range_form, range_form_for(next_range))}
+
+      device ->
+        {:noreply, push_patch(socket, to: dashboard_path(device.id, next_range))}
+    end
+  end
+
+  def handle_event("toggle_range_picker", _params, socket) do
+    next_open = not socket.assigns.range_picker_open
+
+    socket =
+      if next_open do
+        socket
+        |> assign(:device_switcher_open, false)
+        |> assign(:diagnostics_open, false)
+        |> assign(:range_error, nil)
+        |> assign(:range_form, range_form_for(socket.assigns.time_range))
+        |> assign(:range_picker_open, true)
+      else
+        socket
+        |> assign(:range_picker_open, false)
+        |> assign(:range_error, nil)
+      end
+
+    {:noreply, socket}
+  end
+
+  def handle_event("close_range_picker", _params, socket) do
+    {:noreply,
+     socket
+     |> assign(:range_picker_open, false)
+     |> assign(:range_error, nil)}
+  end
+
+  def handle_event("apply_custom_range", %{"range" => params}, socket) do
+    from_str = Map.get(params, "from", "")
+    to_str = Map.get(params, "to", "")
+
+    case TimeRange.parse_local_range(from_str, to_str, socket.assigns.timezone) do
+      {:ok, from_utc, to_utc} ->
+        custom_range = TimeRange.build_custom(from_utc, to_utc, socket.assigns.timezone)
+
+        socket =
+          socket
+          |> assign(:range_picker_open, false)
+          |> assign(:range_error, nil)
+
+        case socket.assigns.selected_device do
+          nil ->
+            {:noreply,
+             socket
+             |> assign(:time_range, custom_range)
+             |> assign(:range_form, range_form_for(custom_range))}
+
+          device ->
+            {:noreply, push_patch(socket, to: dashboard_path(device.id, custom_range))}
+        end
+
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> assign(:range_form, to_form(%{"from" => from_str, "to" => to_str}, as: :range))
+         |> assign(:range_error, translate_range_error(reason))
+         |> assign(:range_picker_open, true)}
     end
   end
 
@@ -145,6 +310,10 @@ defmodule TrivoltexWeb.DashboardLive do
         :device_switcher_open,
         if(next_open, do: false, else: socket.assigns.device_switcher_open)
       )
+      |> assign(
+        :range_picker_open,
+        if(next_open, do: false, else: socket.assigns.range_picker_open)
+      )
 
     {:noreply, socket}
   end
@@ -154,24 +323,33 @@ defmodule TrivoltexWeb.DashboardLive do
   end
 
   def handle_event("toggle_stream_pause", _params, socket) do
-    if socket.assigns.stream_paused? do
-      socket =
-        socket
-        |> assign(:stream_paused?, false)
-        |> assign(:buffered_readings_count, 0)
-        |> maybe_load_device_telemetry(
-          socket.assigns.selected_device,
-          socket.assigns.window,
-          true
-        )
-        |> maybe_close_empty_diagnostics()
-
+    if socket.assigns.time_range.pinned? do
       {:noreply, socket}
     else
-      {:noreply,
-       socket
-       |> assign(:stream_paused?, true)
-       |> assign(:buffered_readings_count, 0)}
+      if socket.assigns.stream_paused? do
+        fresh_range =
+          TimeRange.build_preset(
+            socket.assigns.time_range.preset || @default_preset,
+            socket.assigns.timezone,
+            DateTime.utc_now(),
+            false
+          )
+
+        socket =
+          socket
+          |> assign(:stream_paused?, false)
+          |> assign(:buffered_readings_count, 0)
+          |> assign(:time_range, fresh_range)
+          |> maybe_load_device_telemetry(socket.assigns.selected_device, fresh_range, true)
+          |> maybe_close_empty_diagnostics()
+
+        {:noreply, socket}
+      else
+        {:noreply,
+         socket
+         |> assign(:stream_paused?, true)
+         |> assign(:buffered_readings_count, 0)}
+      end
     end
   end
 
@@ -183,19 +361,28 @@ defmodule TrivoltexWeb.DashboardLive do
   def handle_info({:new_reading, %Reading{} = reading}, socket) do
     case socket.assigns.selected_device do
       %{id: device_id} when device_id == reading.device_id ->
-        if socket.assigns.stream_paused? do
-          {:noreply, update(socket, :buffered_readings_count, &(&1 + 1))}
-        else
-          point = Telemetry.reading_to_point(reading)
+        cond do
+          socket.assigns.time_range.pinned? ->
+            {:noreply, assign(socket, :device_has_any_readings?, true)}
 
-          socket =
-            socket
-            |> assign(:latest_reading, reading)
-            |> assign_telemetry_projections(reading)
-            |> maybe_close_empty_diagnostics()
-            |> push_event("telemetry:append", %{device_id: device_id, point: point})
+          socket.assigns.stream_paused? ->
+            {:noreply,
+             socket
+             |> assign(:device_has_any_readings?, true)
+             |> update(:buffered_readings_count, &(&1 + 1))}
 
-          {:noreply, socket}
+          true ->
+            point = Telemetry.reading_to_point(reading)
+
+            socket =
+              socket
+              |> assign(:latest_reading, reading)
+              |> assign(:device_has_any_readings?, true)
+              |> assign_telemetry_projections(reading)
+              |> maybe_close_empty_diagnostics()
+              |> push_event("telemetry:append", %{device_id: device_id, point: point})
+
+            {:noreply, socket}
         end
 
       _ ->
@@ -246,25 +433,42 @@ defmodule TrivoltexWeb.DashboardLive do
     end
   end
 
-  defp maybe_load_device_telemetry(socket, nil, _window, _reloading?) do
+  defp maybe_load_device_telemetry(socket, nil, time_range, _reloading?) do
     socket
     |> assign(:latest_reading, nil)
+    |> assign(:device_has_any_readings?, false)
+    |> assign(:bucket_spec, TimeRange.bucket_spec(time_range))
     |> assign(:chart_points, [])
     |> assign(:has_series_loaded?, true)
     |> assign_telemetry_projections(nil)
   end
 
-  defp maybe_load_device_telemetry(socket, _device, _window, false), do: socket
+  defp maybe_load_device_telemetry(socket, _device, _time_range, false), do: socket
 
-  defp maybe_load_device_telemetry(socket, device, window, true) do
-    latest = Energy.latest_reading_for_device(device.id)
-    since = Telemetry.window_since(window)
-    history = Energy.list_readings_for_device(device.id, since: since, limit: 360)
-    points = Enum.map(history, &Telemetry.reading_to_point/1)
+  defp maybe_load_device_telemetry(socket, device, %TimeRange{} = time_range, true) do
+    has_any? = Energy.device_has_readings?(device.id)
+
+    latest =
+      if time_range.pinned? do
+        Energy.latest_reading_for_device(device.id,
+          from: time_range.from_utc,
+          to: time_range.to_utc,
+          end_exclusive?: time_range.end_exclusive?
+        )
+      else
+        Energy.latest_reading_for_device(device.id)
+      end
+
+    %{bucket_spec: bucket_spec, points: points} =
+      Energy.list_telemetry_series(device.id, time_range.from_utc, time_range.to_utc,
+        end_exclusive?: time_range.end_exclusive?
+      )
 
     socket =
       socket
       |> assign(:latest_reading, latest)
+      |> assign(:device_has_any_readings?, has_any?)
+      |> assign(:bucket_spec, bucket_spec)
       |> assign(:chart_points, points)
       |> assign(:has_series_loaded?, true)
       |> assign_telemetry_projections(latest)
@@ -272,7 +476,14 @@ defmodule TrivoltexWeb.DashboardLive do
     if connected?(socket) do
       push_event(socket, "telemetry:series", %{
         device_id: device.id,
-        window_seconds: Telemetry.window_seconds(window),
+        from_ms: DateTime.to_unix(time_range.from_utc, :millisecond),
+        to_ms: DateTime.to_unix(time_range.to_utc, :millisecond),
+        window_seconds: TimeRange.span_seconds(time_range),
+        pinned: time_range.pinned?,
+        preset: time_range.preset,
+        bucket_seconds: bucket_spec.bucket_seconds,
+        bucket_label: bucket_spec.label,
+        timezone: time_range.timezone,
         points: points
       })
     else
@@ -280,14 +491,43 @@ defmodule TrivoltexWeb.DashboardLive do
     end
   end
 
-  defp maybe_sync_url(socket, nil, _window, _needs_sync?, _params), do: socket
+  defp maybe_sync_url(socket, nil, _time_range, _needs_sync?), do: socket
 
-  defp maybe_sync_url(socket, device, window, needs_sync?, params) do
-    if connected?(socket) and (needs_sync? or params["device_id"] != device.id) do
-      push_patch(socket, to: dashboard_path(device.id, window), replace: true)
+  defp maybe_sync_url(socket, device, time_range, needs_sync?) do
+    if connected?(socket) and needs_sync? do
+      push_patch(socket, to: dashboard_path(device.id, time_range), replace: true)
     else
       socket
     end
+  end
+
+  defp time_range_changed?(%TimeRange{mode: :preset} = prev, %TimeRange{mode: :preset} = next) do
+    prev.preset != next.preset or prev.timezone != next.timezone
+  end
+
+  defp time_range_changed?(%TimeRange{} = prev, %TimeRange{} = next) do
+    prev.mode != next.mode or
+      prev.preset != next.preset or
+      prev.date != next.date or
+      prev.from_utc != next.from_utc or
+      prev.to_utc != next.to_utc or
+      prev.timezone != next.timezone
+  end
+
+  defp rebuild_range_for_timezone(%TimeRange{mode: :preset, preset: preset}, tz) do
+    TimeRange.build_preset(preset, tz, DateTime.utc_now(), false)
+  end
+
+  defp rebuild_range_for_timezone(%TimeRange{mode: :date, date: date}, tz) do
+    TimeRange.build_date(date, tz, DateTime.utc_now(), false)
+  end
+
+  defp rebuild_range_for_timezone(%TimeRange{mode: :custom, from_utc: f, to_utc: t}, tz) do
+    TimeRange.build_custom(f, t, tz)
+  end
+
+  defp range_form_for(%TimeRange{} = tr) do
+    to_form(%{"from" => tr.local_from_str, "to" => tr.local_to_str}, as: :range)
   end
 
   defp refresh_device_stream(socket, query, limit) do
@@ -319,8 +559,8 @@ defmodule TrivoltexWeb.DashboardLive do
     )
   end
 
-  defp dashboard_path(device_id, window) do
-    ~p"/telemetry?#{[device_id: device_id, window: window]}"
+  defp dashboard_path(device_id, %TimeRange{} = time_range) do
+    ~p"/telemetry?#{[{:device_id, device_id} | TimeRange.to_query_params(time_range)]}"
   end
 
   defp page_title_for(nil), do: gettext("Telemetry")
@@ -356,7 +596,7 @@ defmodule TrivoltexWeb.DashboardLive do
                 <span class={[
                   "size-2 shrink-0 rounded-full",
                   cond do
-                    @stream_paused? -> "bg-[var(--tv-warn)]"
+                    @time_range.pinned? or @stream_paused? -> "bg-[var(--tv-warn)]"
                     @latest_reading -> "tv-live-dot bg-[var(--tv-ok)]"
                     true -> "bg-[var(--tv-ink-muted)]"
                   end
@@ -535,31 +775,15 @@ defmodule TrivoltexWeb.DashboardLive do
           </div>
 
           <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
-            <%!-- Time Window Selector --%>
-            <div
-              id="window-selector"
-              role="group"
-              aria-label={gettext("History window")}
-              class="inline-flex items-center rounded-md border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] p-0.5"
-            >
-              <button
-                :for={w <- @windows}
-                type="button"
-                id={"window-btn-#{w.key}"}
-                phx-click="select_window"
-                phx-value-window={w.key}
-                aria-pressed={to_string(@window == w.key)}
-                class={[
-                  "tv-mono cursor-pointer rounded-[4px] px-2.5 py-1 text-xs font-medium transition-colors duration-150",
-                  if(@window == w.key,
-                    do: "bg-[var(--tv-surface)] text-[var(--tv-ink)] shadow-xs",
-                    else: "text-[var(--tv-ink-muted)] hover:text-[var(--tv-ink)]"
-                  )
-                ]}
-              >
-                {translate_window_label(w.key)}
-              </button>
-            </div>
+            <%!-- Unified Datadog-Style Time Range Picker --%>
+            <.time_range_bar
+              id="dashboard-time-range"
+              time_range={@time_range}
+              presets={@presets}
+              picker_open={@range_picker_open}
+              range_form={@range_form}
+              range_error={@range_error}
+            />
 
             <%!-- Diagnostics Slide-Over Drawer Trigger (auto-hidden when all diagnostic registers are nil) --%>
             <button
@@ -595,6 +819,7 @@ defmodule TrivoltexWeb.DashboardLive do
               class="flex items-center gap-2 text-xs sm:border-l sm:border-[var(--tv-border)] sm:pl-3"
             >
               <button
+                :if={not @time_range.pinned?}
                 type="button"
                 id="stream-pause-toggle"
                 phx-click="toggle_stream_pause"
@@ -653,7 +878,10 @@ defmodule TrivoltexWeb.DashboardLive do
                 </time>
               <% else %>
                 <span id="last-reading-timestamp" class="tv-mono text-[var(--tv-ink-secondary)]">
-                  {gettext("No readings yet")}
+                  {if(@time_range.pinned?,
+                    do: gettext("No readings in range"),
+                    else: gettext("No readings yet")
+                  )}
                 </span>
               <% end %>
             </div>
@@ -663,6 +891,8 @@ defmodule TrivoltexWeb.DashboardLive do
         <%= cond do %>
           <% is_nil(@selected_device) -> %>
             <.empty_fleet_state />
+          <% is_nil(@latest_reading) and @time_range.pinned? and @device_has_any_readings? -> %>
+            <.empty_range_state device={@selected_device} time_range={@time_range} />
           <% is_nil(@latest_reading) -> %>
             <.waiting_for_readings_state device={@selected_device} />
           <% true -> %>
@@ -960,9 +1190,17 @@ defmodule TrivoltexWeb.DashboardLive do
             >
               <div class="rounded-lg border border-[var(--tv-border)] bg-[var(--tv-surface)] p-4 sm:p-5">
                 <div class="mb-3 flex items-center justify-between gap-2">
-                  <h2 class="text-sm font-semibold text-[var(--tv-ink)]">
-                    {gettext("Active Power Trend")}
-                  </h2>
+                  <div class="flex items-center gap-2">
+                    <h2 class="text-sm font-semibold text-[var(--tv-ink)]">
+                      {gettext("Active Power Trend")}
+                    </h2>
+                    <span
+                      id="power-bucket-badge"
+                      class="tv-mono rounded border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-1.5 py-0.5 text-[11px] text-[var(--tv-ink-secondary)]"
+                    >
+                      {translate_bucket_label(@bucket_spec.label)}
+                    </span>
+                  </div>
                   <span class="tv-mono text-xs text-[var(--tv-ink-muted)]">W / kW</span>
                 </div>
                 <div
@@ -971,7 +1209,13 @@ defmodule TrivoltexWeb.DashboardLive do
                   phx-update="ignore"
                   data-chart-kind="power"
                   data-device-id={@selected_device.id}
-                  data-window-seconds={Telemetry.window_seconds(@window)}
+                  data-from-ms={DateTime.to_unix(@time_range.from_utc, :millisecond)}
+                  data-to-ms={DateTime.to_unix(@time_range.to_utc, :millisecond)}
+                  data-pinned={to_string(@time_range.pinned?)}
+                  data-preset={@time_range.preset || ""}
+                  data-bucket-seconds={@bucket_spec.bucket_seconds}
+                  data-timezone={@time_range.timezone}
+                  data-window-seconds={TimeRange.span_seconds(@time_range)}
                   data-initial-points={Jason.encode!(@chart_points)}
                   data-i18n={Jason.encode!(chart_i18n())}
                 />
@@ -979,9 +1223,17 @@ defmodule TrivoltexWeb.DashboardLive do
 
               <div class="rounded-lg border border-[var(--tv-border)] bg-[var(--tv-surface)] p-4 sm:p-5">
                 <div class="mb-3 flex items-center justify-between gap-2">
-                  <h2 class="text-sm font-semibold text-[var(--tv-ink)]">
-                    {gettext("RMS Voltage Trend")}
-                  </h2>
+                  <div class="flex items-center gap-2">
+                    <h2 class="text-sm font-semibold text-[var(--tv-ink)]">
+                      {gettext("RMS Voltage Trend")}
+                    </h2>
+                    <span
+                      id="voltage-bucket-badge"
+                      class="tv-mono rounded border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-1.5 py-0.5 text-[11px] text-[var(--tv-ink-secondary)]"
+                    >
+                      {translate_bucket_label(@bucket_spec.label)}
+                    </span>
+                  </div>
                   <span class="tv-mono text-xs text-[var(--tv-ink-muted)]">V RMS</span>
                 </div>
                 <div
@@ -990,7 +1242,13 @@ defmodule TrivoltexWeb.DashboardLive do
                   phx-update="ignore"
                   data-chart-kind="voltage"
                   data-device-id={@selected_device.id}
-                  data-window-seconds={Telemetry.window_seconds(@window)}
+                  data-from-ms={DateTime.to_unix(@time_range.from_utc, :millisecond)}
+                  data-to-ms={DateTime.to_unix(@time_range.to_utc, :millisecond)}
+                  data-pinned={to_string(@time_range.pinned?)}
+                  data-preset={@time_range.preset || ""}
+                  data-bucket-seconds={@bucket_spec.bucket_seconds}
+                  data-timezone={@time_range.timezone}
+                  data-window-seconds={TimeRange.span_seconds(@time_range)}
                   data-initial-points={Jason.encode!(@chart_points)}
                   data-i18n={Jason.encode!(chart_i18n())}
                 />
@@ -1539,6 +1797,43 @@ defmodule TrivoltexWeb.DashboardLive do
     """
   end
 
+  defp empty_range_state(assigns) do
+    ~H"""
+    <section
+      id="empty-range-state"
+      class="rounded-lg border border-[var(--tv-border)] bg-[var(--tv-surface)] px-6 py-12 text-center"
+    >
+      <div class="mx-auto max-w-md">
+        <div class="mx-auto flex size-10 items-center justify-center rounded-md border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] text-[var(--tv-ink-secondary)]">
+          <.icon name="hero-calendar-days" class="size-5" />
+        </div>
+        <h1 class="mt-4 text-base font-semibold text-[var(--tv-ink)]">
+          {gettext("No telemetry recorded in this time range")}
+        </h1>
+        <p class="mt-1.5 text-sm text-[var(--tv-ink-secondary)]">
+          {gettext(
+            "%{device_name} did not report any readings between %{range} (%{tz}).",
+            device_name: @device.name,
+            range: @time_range.range_label,
+            tz: @time_range.timezone
+          )}
+        </p>
+        <div class="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+          <button
+            type="button"
+            id="empty-range-reset-btn"
+            phx-click="reset_range"
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[var(--tv-accent)] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--tv-accent-hover)]"
+          >
+            <.icon name="hero-arrow-uturn-left-micro" class="size-3.5" />
+            <span>{gettext("Back to Live")}</span>
+          </button>
+        </div>
+      </div>
+    </section>
+    """
+  end
+
   defp chart_i18n do
     %{
       ariaPower: gettext("Active power time series chart"),
@@ -1547,6 +1842,11 @@ defmodule TrivoltexWeb.DashboardLive do
       sampleOther: gettext("%{count} samples", count: "__COUNT__"),
       emptyNoSamples: gettext("No samples in this time window — waiting for live telemetry"),
       emptyNoChannels: gettext("No active channels reported in this time window"),
+      allHidden: gettext("All series hidden — click a legend item or All to display"),
+      allPill: gettext("All"),
+      showAllSeries: gettext("Show all series"),
+      clickToIsolate: gettext("Click to isolate"),
+      clickToToggle: gettext("Click to toggle"),
       series: %{
         pt: gettext("Net Pt"),
         pa: gettext("Phase A"),
@@ -1558,12 +1858,6 @@ defmodule TrivoltexWeb.DashboardLive do
       }
     }
   end
-
-  defp translate_window_label("15m"), do: gettext("15m")
-  defp translate_window_label("1h"), do: gettext("1h")
-  defp translate_window_label("6h"), do: gettext("6h")
-  defp translate_window_label("24h"), do: gettext("24h")
-  defp translate_window_label(other), do: other
 
   defp translate_net_basis("Gen − Con"), do: gettext("Gen − Con")
   defp translate_net_basis("Con − Gen"), do: gettext("Con − Gen")

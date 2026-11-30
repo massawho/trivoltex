@@ -5,6 +5,14 @@ defmodule TrivoltexWeb.DashboardLiveTest do
   import Trivoltex.EnergyFixtures
 
   alias Trivoltex.Energy
+  alias Trivoltex.Energy.Reading
+  alias Trivoltex.Repo
+
+  defp insert_reading!(device, inserted_at, attrs) do
+    %Reading{device_id: device.id, inserted_at: DateTime.truncate(inserted_at, :second)}
+    |> Reading.changeset(attrs)
+    |> Repo.insert!()
+  end
 
   describe "empty and standby states" do
     test "renders empty fleet guidance when no devices exist", %{conn: conn} do
@@ -244,8 +252,8 @@ defmodule TrivoltexWeb.DashboardLiveTest do
     end
   end
 
-  describe "scalable device switcher and URL sync" do
-    test "searches across many devices, switches device, and syncs ?device_id and ?window", %{
+  describe "scalable device switcher, unified time range bar, brush zoom, and URL sync" do
+    test "searches across many devices, switches device, and syncs ?device_id and ?range", %{
       conn: conn
     } do
       devices =
@@ -274,13 +282,89 @@ defmodule TrivoltexWeb.DashboardLiveTest do
 
       # Selecting device patches URL and loads its telemetry
       view |> element("#switcher_devices-#{target.id}") |> render_click()
-      assert_patched(view, ~p"/telemetry?#{[device_id: target.id, window: "1h"]}")
+      assert_patched(view, ~p"/telemetry?#{[device_id: target.id, range: "1h"]}")
       assert has_element?(view, "#metric-pt-value", "780.0")
 
-      # Switching window patches URL and pushes telemetry:series
-      view |> element("#window-btn-6h") |> render_click()
-      assert_patched(view, ~p"/telemetry?#{[device_id: target.id, window: "6h"]}")
-      assert_push_event(view, "telemetry:series", %{window_seconds: 21_600})
+      # Switching preset patches URL and pushes adaptive bucketed telemetry:series
+      view |> element("#range-preset-6h") |> render_click()
+      assert_patched(view, ~p"/telemetry?#{[device_id: target.id, range: "6h"]}")
+      assert_push_event(view, "telemetry:series", %{window_seconds: 21_600, bucket_seconds: 60})
+
+      # All 6 quick presets are available
+      for key <- ~w(15m 1h 6h 24h today 7d) do
+        assert has_element?(view, "#range-preset-#{key}")
+      end
+    end
+
+    test "supports manual custom range picker validation, brush-to-zoom, pinned state, and reset",
+         %{conn: conn} do
+      device = device_fixture(%{name: "Zoom Meter", ref: "ZM-01"})
+
+      insert_reading!(device, ~U[2026-11-30 13:15:00Z], %{pt: 410.0, uarms: 220.0, freq: 60.0})
+      insert_reading!(device, ~U[2026-11-30 14:45:00Z], %{pt: 1250.0, uarms: 221.0, freq: 60.0})
+
+      {:ok, view, _html} = live(conn, ~p"/telemetry?device_id=#{device.id}&range=1h")
+      assert has_element?(view, "#metric-pt-value", "1.25")
+      refute has_element?(view, "#time-range-pinned-badge")
+
+      # Open custom range popover and test validation errors
+      view |> element("#time-range-custom-trigger") |> render_click()
+      assert has_element?(view, "#time-range-popover")
+
+      # Empty inputs rejected
+      view
+      |> form("#custom-range-form", range: %{from: "", to: ""})
+      |> render_submit()
+
+      assert has_element?(view, "#time-range-error")
+
+      # Reversed range (from >= to) rejected
+      view
+      |> form("#custom-range-form", range: %{from: "2026-11-30 12:00", to: "2026-11-30 10:00"})
+      |> render_submit()
+
+      assert has_element?(view, "#time-range-error")
+
+      # Valid local range (America/Sao_Paulo UTC-3: 10:00..11:00 BRT = 13:00..14:00 UTC)
+      view
+      |> form("#custom-range-form", range: %{from: "2026-11-30 10:00", to: "2026-11-30 11:00"})
+      |> render_submit()
+
+      assert_patched(
+        view,
+        ~p"/telemetry?#{[device_id: device.id, from: "2026-11-30T13:00:00Z", to: "2026-11-30T14:00:00Z"]}"
+      )
+
+      # KPIs and charts re-query strictly to the pinned window (410.0 W, not 1.25 kW)
+      assert has_element?(view, "#time-range-pinned-badge")
+      assert has_element?(view, "#time-range-reset-btn")
+      assert has_element?(view, "#metric-pt-value", "410.0")
+      refute has_element?(view, "#stream-pause-toggle")
+
+      # Incoming live PubSub reading is ignored while pinned (does not shift X-axis or overwrite KPI)
+      {:ok, _live} = Energy.create_reading(device.ref, %{pt: 9999.0, uarms: 225.0, freq: 60.0})
+      _ = :sys.get_state(view.pid)
+      assert has_element?(view, "#metric-pt-value", "410.0")
+
+      # Brush-to-zoom from chart pushes select_range and updates URL + pinned window
+      render_hook(view, "select_range", %{
+        "from" => "2026-11-30T13:10:00.000Z",
+        "to" => "2026-11-30T13:20:00.000Z"
+      })
+
+      assert_patched(
+        view,
+        ~p"/telemetry?#{[device_id: device.id, from: "2026-11-30T13:10:00Z", to: "2026-11-30T13:20:00Z"]}"
+      )
+
+      assert_push_event(view, "telemetry:series", %{pinned: true, bucket_seconds: 0})
+
+      # Back to Live / reset returns to previous preset (1h) and restores live reading (9.99 kW)
+      view |> element("#time-range-reset-btn") |> render_click()
+      assert_patched(view, ~p"/telemetry?#{[device_id: device.id, range: "1h"]}")
+      refute has_element?(view, "#time-range-pinned-badge")
+      assert has_element?(view, "#stream-pause-toggle")
+      assert has_element?(view, "#metric-pt-value", "10.00")
     end
 
     test "recovers gracefully when ?device_id is invalid", %{conn: conn} do
