@@ -26,6 +26,20 @@ defmodule Trivoltex.Energy do
   end
 
   @doc """
+  Unsubscribes the calling process from real-time reading broadcasts.
+  """
+  def unsubscribe_readings do
+    Phoenix.PubSub.unsubscribe(Trivoltex.PubSub, @readings_topic)
+  end
+
+  @doc """
+  Loads the wiring-agnostic daily overview analytics for `date` across all active meters.
+  """
+  def daily_overview(%Date{} = date, opts \\ []) do
+    Trivoltex.Energy.DailyOverview.load(date, opts)
+  end
+
+  @doc """
   Returns the list of devices.
 
   ## Examples
