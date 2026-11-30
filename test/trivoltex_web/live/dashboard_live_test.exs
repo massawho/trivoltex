@@ -164,7 +164,7 @@ defmodule TrivoltexWeb.DashboardLiveTest do
     end
   end
 
-  describe "real-time PubSub streaming and chart hook updates" do
+  describe "real-time PubSub streaming, pause/resume toggle, and chart hook updates" do
     test "updates metrics in place and pushes telemetry:append only for the selected device", %{
       conn: conn
     } do
@@ -186,6 +186,7 @@ defmodule TrivoltexWeb.DashboardLiveTest do
                "#voltage-trend-chart[phx-hook='TelemetryChart'][phx-update='ignore']"
              )
 
+      assert has_element?(view, "#last-reading-timestamp[phx-hook='LocalTime']")
       assert has_element?(view, "#metric-pt-value", "500.0")
 
       # Reading for unselected device should be ignored
@@ -205,6 +206,41 @@ defmodule TrivoltexWeb.DashboardLiveTest do
       assert has_element?(view, "#metric-pt-value", "-2.10")
       assert has_element?(view, "#power-direction-badge", "Exporting")
       assert has_element?(view, "#pft-warning-badge")
+    end
+
+    test "freezes UI updates when paused, counts buffered ticks, and refreshes immediately on resume",
+         %{conn: conn} do
+      device = device_fixture(%{name: "Transient Meter", ref: "TRN-01"})
+
+      {:ok, _r1} =
+        Energy.create_reading(device.ref, %{pt: 600.0, uarms: 127.4, pft: 0.96, freq: 60.0})
+
+      {:ok, view, _html} = live(conn, ~p"/?device_id=#{device.id}")
+      assert has_element?(view, "#stream-pause-toggle", "LIVE")
+      assert has_element?(view, "#metric-pt-value", "600.0")
+
+      # Pause stream
+      view |> element("#stream-pause-toggle") |> render_click()
+      assert has_element?(view, "#stream-pause-toggle", "PAUSED")
+      refute has_element?(view, "#paused-buffer-count")
+
+      # Incoming readings are ingested in backend but UI remains frozen with buffered count
+      {:ok, _r2} =
+        Energy.create_reading(device.ref, %{pt: 920.0, uarms: 126.1, pft: 0.95, freq: 60.0})
+
+      {:ok, _r3} =
+        Energy.create_reading(device.ref, %{pt: 1450.0, uarms: 125.0, pft: 0.94, freq: 60.0})
+
+      assert has_element?(view, "#metric-pt-value", "600.0")
+      assert has_element?(view, "#paused-buffer-count", "+2")
+
+      # Resume stream -> immediately refreshes KPIs and reloads full chart series
+      view |> element("#stream-pause-toggle") |> render_click()
+      assert has_element?(view, "#stream-pause-toggle", "LIVE")
+      refute has_element?(view, "#paused-buffer-count")
+      assert has_element?(view, "#metric-pt-value", "1.45")
+      assert_push_event(view, "telemetry:series", %{device_id: resumed_device_id})
+      assert resumed_device_id == device.id
     end
   end
 

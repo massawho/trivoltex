@@ -7,12 +7,13 @@ import {hooks as colocatedHooks} from "phoenix-colocated/trivoltex"
 import topbar from "../vendor/topbar"
 import {TelemetryChart} from "./hooks/telemetry_chart"
 import {DeviceSwitcher} from "./hooks/device_switcher"
+import {LocalTime} from "./hooks/local_time"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, TelemetryChart, DeviceSwitcher},
+  hooks: {...colocatedHooks, TelemetryChart, DeviceSwitcher, LocalTime},
 })
 
 // Show progress bar on live navigation and form submits

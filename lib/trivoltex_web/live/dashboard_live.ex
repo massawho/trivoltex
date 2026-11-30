@@ -34,6 +34,8 @@ defmodule TrivoltexWeb.DashboardLive do
       |> assign(:switcher_total_count, total_devices)
       |> assign(:fleet_total_count, total_devices)
       |> assign(:diagnostics_open, false)
+      |> assign(:stream_paused?, false)
+      |> assign(:buffered_readings_count, 0)
       |> assign(:show_inactive_phases, false)
       |> assign_telemetry_projections(nil)
       |> stream(:switcher_devices, devices, reset: true)
@@ -64,8 +66,8 @@ defmodule TrivoltexWeb.DashboardLive do
       |> assign(:selected_device, selected_device)
       |> assign(:window, window)
       |> assign(:device_switcher_open, false)
-      |> assign(:diagnostics_open, if(device_changed?, do: false, else: socket.assigns.diagnostics_open))
       |> assign(:page_title, page_title_for(selected_device))
+      |> maybe_reset_stream_state(reloading_series?, device_changed?)
       |> maybe_load_device_telemetry(selected_device, window, reloading_series?)
       |> maybe_close_empty_diagnostics()
       |> maybe_sync_url(selected_device, window, needs_url_sync?, params)
@@ -151,6 +153,28 @@ defmodule TrivoltexWeb.DashboardLive do
     {:noreply, assign(socket, :diagnostics_open, false)}
   end
 
+  def handle_event("toggle_stream_pause", _params, socket) do
+    if socket.assigns.stream_paused? do
+      socket =
+        socket
+        |> assign(:stream_paused?, false)
+        |> assign(:buffered_readings_count, 0)
+        |> maybe_load_device_telemetry(
+          socket.assigns.selected_device,
+          socket.assigns.window,
+          true
+        )
+        |> maybe_close_empty_diagnostics()
+
+      {:noreply, socket}
+    else
+      {:noreply,
+       socket
+       |> assign(:stream_paused?, true)
+       |> assign(:buffered_readings_count, 0)}
+    end
+  end
+
   def handle_event("toggle_inactive_phases", _params, socket) do
     {:noreply, assign(socket, :show_inactive_phases, not socket.assigns.show_inactive_phases)}
   end
@@ -159,19 +183,38 @@ defmodule TrivoltexWeb.DashboardLive do
   def handle_info({:new_reading, %Reading{} = reading}, socket) do
     case socket.assigns.selected_device do
       %{id: device_id} when device_id == reading.device_id ->
-        point = Telemetry.reading_to_point(reading)
+        if socket.assigns.stream_paused? do
+          {:noreply, update(socket, :buffered_readings_count, &(&1 + 1))}
+        else
+          point = Telemetry.reading_to_point(reading)
 
-        socket =
-          socket
-          |> assign(:latest_reading, reading)
-          |> assign_telemetry_projections(reading)
-          |> maybe_close_empty_diagnostics()
-          |> push_event("telemetry:append", %{device_id: device_id, point: point})
+          socket =
+            socket
+            |> assign(:latest_reading, reading)
+            |> assign_telemetry_projections(reading)
+            |> maybe_close_empty_diagnostics()
+            |> push_event("telemetry:append", %{device_id: device_id, point: point})
 
-        {:noreply, socket}
+          {:noreply, socket}
+        end
 
       _ ->
         {:noreply, socket}
+    end
+  end
+
+  defp maybe_reset_stream_state(socket, false, _device_changed?), do: socket
+
+  defp maybe_reset_stream_state(socket, true, device_changed?) do
+    socket =
+      socket
+      |> assign(:stream_paused?, false)
+      |> assign(:buffered_readings_count, 0)
+
+    if device_changed? do
+      assign(socket, :diagnostics_open, false)
+    else
+      socket
     end
   end
 
@@ -312,10 +355,11 @@ defmodule TrivoltexWeb.DashboardLive do
               >
                 <span class={[
                   "size-2 shrink-0 rounded-full",
-                  if(@latest_reading,
-                    do: "tv-live-dot bg-[var(--tv-ok)]",
-                    else: "bg-[var(--tv-ink-muted)]"
-                  )
+                  cond do
+                    @stream_paused? -> "bg-[var(--tv-warn)]"
+                    @latest_reading -> "tv-live-dot bg-[var(--tv-ok)]"
+                    true -> "bg-[var(--tv-ink-muted)]"
+                  end
                 ]} />
                 <%= if @selected_device do %>
                   <span class="truncate text-sm font-semibold text-[var(--tv-ink)] max-w-[200px] sm:max-w-[280px]">
@@ -528,27 +572,73 @@ defmodule TrivoltexWeb.DashboardLive do
               </span>
             </button>
 
-            <%!-- Last Reading Heartbeat --%>
+            <%!-- Interactive LIVE / PAUSED Stream Control & Local Timestamp --%>
             <div
               id="telemetry-heartbeat"
               class="flex items-center gap-2 text-xs sm:border-l sm:border-[var(--tv-border)] sm:pl-3"
             >
-              <span class={[
-                "inline-flex items-center gap-1.5 font-medium",
-                if(@latest_reading, do: "text-[var(--tv-ok)]", else: "text-[var(--tv-ink-muted)]")
-              ]}>
-                <span class={[
-                  "size-1.5 rounded-full",
-                  if(@latest_reading,
-                    do: "tv-live-dot bg-[var(--tv-ok)]",
-                    else: "bg-[var(--tv-ink-muted)]"
+              <button
+                type="button"
+                id="stream-pause-toggle"
+                phx-click="toggle_stream_pause"
+                aria-pressed={to_string(@stream_paused?)}
+                title={
+                  if(@stream_paused?,
+                    do: "Stream paused — click to resume live telemetry",
+                    else: "Live stream active — click to pause updates"
                   )
-                ]} />
-                <span>{if(@latest_reading, do: "LIVE", else: "STANDBY")}</span>
-              </span>
-              <span id="last-reading-timestamp" class="tv-mono text-[var(--tv-ink-secondary)]">
-                {Telemetry.format_timestamp(@latest_reading && @latest_reading.inserted_at)}
-              </span>
+                }
+                class={[
+                  "inline-flex cursor-pointer items-center gap-1.5 rounded border px-2 py-1 text-[11px] font-semibold tracking-wide transition-colors duration-150",
+                  cond do
+                    @stream_paused? ->
+                      "border-[var(--tv-warn-border)] bg-[var(--tv-warn-soft)] text-[var(--tv-warn)] hover:brightness-95"
+
+                    @latest_reading ->
+                      "border-[var(--tv-ok-border)] bg-[var(--tv-ok-soft)] text-[var(--tv-ok)] hover:brightness-95"
+
+                    true ->
+                      "border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] text-[var(--tv-ink-muted)] hover:text-[var(--tv-ink)]"
+                  end
+                ]}
+              >
+                <%= if @stream_paused? do %>
+                  <.icon name="hero-pause-micro" class="size-3 shrink-0" />
+                  <span>PAUSED</span>
+                  <span
+                    :if={@buffered_readings_count > 0}
+                    id="paused-buffer-count"
+                    class="tv-mono rounded bg-[var(--tv-surface)] px-1 py-px text-[10px] font-semibold text-[var(--tv-warn)] border border-[var(--tv-warn-border)]"
+                  >
+                    +{@buffered_readings_count}
+                  </span>
+                <% else %>
+                  <span class={[
+                    "size-1.5 rounded-full",
+                    if(@latest_reading,
+                      do: "tv-live-dot bg-[var(--tv-ok)]",
+                      else: "bg-[var(--tv-ink-muted)]"
+                    )
+                  ]} />
+                  <span>{if(@latest_reading, do: "LIVE", else: "STANDBY")}</span>
+                <% end %>
+              </button>
+
+              <%= if @latest_reading do %>
+                <time
+                  id="last-reading-timestamp"
+                  phx-hook="LocalTime"
+                  data-unix-ms={DateTime.to_unix(@latest_reading.inserted_at, :millisecond)}
+                  datetime={DateTime.to_iso8601(@latest_reading.inserted_at)}
+                  class="tv-mono text-[var(--tv-ink-secondary)]"
+                >
+                  {Telemetry.format_timestamp(@latest_reading.inserted_at)}
+                </time>
+              <% else %>
+                <span id="last-reading-timestamp" class="tv-mono text-[var(--tv-ink-secondary)]">
+                  No readings yet
+                </span>
+              <% end %>
             </div>
           </div>
         </section>
