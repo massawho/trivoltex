@@ -34,45 +34,23 @@ defmodule TrivoltexWeb.Layouts do
               navigate={~p"/"}
               class="flex shrink-0 items-center gap-2 text-[var(--tv-rail-ink)] hover:opacity-90 transition-opacity"
             >
-              <svg
-                width="24"
-                height="24"
-                viewBox="0 0 26 26"
-                fill="none"
-                aria-hidden="true"
-                class="shrink-0 sm:size-[26px]"
-              >
-                <rect
-                  x="1"
-                  y="1"
-                  width="24"
-                  height="24"
-                  rx="5"
-                  fill="#162131"
-                  stroke="#2b3c54"
-                  stroke-width="1.25"
-                />
-                <path
-                  d="M4.5 13C6.8 7.5 9.2 7.5 11.5 13C13.8 18.5 16.2 18.5 18.5 13C19.6 10.4 20.6 9.3 21.5 9.3"
-                  stroke="#f26d4b"
-                  stroke-width="1.6"
-                  stroke-linecap="round"
-                />
-                <path
-                  d="M4.5 16.4C6.8 18.4 9.2 14.5 11.5 10.6C13.8 6.8 16.2 9.5 18.5 15.2C19.6 17.6 20.6 18 21.5 16.8"
-                  stroke="#eab308"
-                  stroke-width="1.45"
-                  stroke-linecap="round"
-                  opacity="0.9"
-                />
-                <path
-                  d="M4.5 10.2C6.8 14.8 9.2 18.4 11.5 15.4C13.8 12.2 16.2 7.6 18.5 10.8C19.6 12.4 20.6 14.5 21.5 14.5"
-                  stroke="#2dd4bf"
-                  stroke-width="1.45"
-                  stroke-linecap="round"
-                  opacity="0.9"
-                />
-              </svg>
+              <span class="flex size-8 shrink-0 items-center justify-center rounded-lg border border-[#242a31] bg-[#080c10] text-[#2c9bf3]">
+                <svg viewBox="0 0 24 24" fill="none" class="size-4" aria-hidden="true">
+                  <path
+                    d="M3 15.5c2.2-6 4.4-6 6.6 0s4.4 6 6.6 0"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  />
+                  <path
+                    d="M7.8 8.5c2.2 6 4.4 6 6.6 0s4.4-6 6.6 0"
+                    stroke="currentColor"
+                    stroke-opacity="0.48"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </span>
               <span class="text-sm font-semibold tracking-[-0.02em] sm:text-[15px]">Trivoltex</span>
             </.link>
 
