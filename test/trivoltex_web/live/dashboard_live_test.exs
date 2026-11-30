@@ -8,7 +8,7 @@ defmodule TrivoltexWeb.DashboardLiveTest do
 
   describe "empty and standby states" do
     test "renders empty fleet guidance when no devices exist", %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/")
+      {:ok, view, _html} = live(conn, ~p"/telemetry")
 
       assert has_element?(view, "#empty-fleet-state")
       refute has_element?(view, "#primary-telemetry-ledger")
@@ -17,7 +17,7 @@ defmodule TrivoltexWeb.DashboardLiveTest do
     test "renders waiting state when selected device has no readings yet", %{conn: conn} do
       device = device_fixture(%{name: "Main Panel", ref: "MP-01"})
 
-      {:ok, view, _html} = live(conn, ~p"/?device_id=#{device.id}")
+      {:ok, view, _html} = live(conn, ~p"/telemetry?device_id=#{device.id}")
 
       assert has_element?(view, "#waiting-for-readings-state")
       assert render(view) =~ "Main Panel"
@@ -49,7 +49,7 @@ defmodule TrivoltexWeb.DashboardLiveTest do
           ept_g: 520.9
         })
 
-      {:ok, view, _html} = live(conn, ~p"/?device_id=#{device.id}")
+      {:ok, view, _html} = live(conn, ~p"/telemetry?device_id=#{device.id}")
 
       assert has_element?(view, "#primary-telemetry-ledger")
       assert has_element?(view, "#power-direction-badge", "Exportando")
@@ -123,7 +123,7 @@ defmodule TrivoltexWeb.DashboardLiveTest do
           yubuc: 120.0
         })
 
-      {:ok, view, _html} = live(conn, ~p"/?device_id=#{device.id}")
+      {:ok, view, _html} = live(conn, ~p"/telemetry?device_id=#{device.id}")
 
       assert has_element?(view, "#power-direction-badge", "Importando")
       assert has_element?(view, "#metric-qt", "+640.0 VAr")
@@ -174,7 +174,7 @@ defmodule TrivoltexWeb.DashboardLiveTest do
       {:ok, _initial} =
         Energy.create_reading(device_a.ref, %{pt: 500.0, uarms: 220.0, pft: 0.97, freq: 60.0})
 
-      {:ok, view, _html} = live(conn, ~p"/?device_id=#{device_a.id}")
+      {:ok, view, _html} = live(conn, ~p"/telemetry?device_id=#{device_a.id}")
 
       assert has_element?(
                view,
@@ -215,7 +215,7 @@ defmodule TrivoltexWeb.DashboardLiveTest do
       {:ok, _r1} =
         Energy.create_reading(device.ref, %{pt: 600.0, uarms: 127.4, pft: 0.96, freq: 60.0})
 
-      {:ok, view, _html} = live(conn, ~p"/?device_id=#{device.id}")
+      {:ok, view, _html} = live(conn, ~p"/telemetry?device_id=#{device.id}")
       assert has_element?(view, "#stream-pause-toggle", "AO VIVO")
       assert has_element?(view, "#metric-pt-value", "600.0")
 
@@ -257,7 +257,7 @@ defmodule TrivoltexWeb.DashboardLiveTest do
       target = Enum.find(devices, &(&1.ref == "PNL-054"))
       {:ok, _r} = Energy.create_reading(target.ref, %{pt: 780.0, uarms: 220.0, freq: 60.0})
 
-      {:ok, view, _html} = live(conn, ~p"/")
+      {:ok, view, _html} = live(conn, ~p"/telemetry")
 
       # Open switcher -> bounded to 50 initially with load more button
       view |> element("#device-switcher-trigger") |> render_click()
@@ -274,19 +274,19 @@ defmodule TrivoltexWeb.DashboardLiveTest do
 
       # Selecting device patches URL and loads its telemetry
       view |> element("#switcher_devices-#{target.id}") |> render_click()
-      assert_patched(view, ~p"/?#{[device_id: target.id, window: "1h"]}")
+      assert_patched(view, ~p"/telemetry?#{[device_id: target.id, window: "1h"]}")
       assert has_element?(view, "#metric-pt-value", "780.0")
 
       # Switching window patches URL and pushes telemetry:series
       view |> element("#window-btn-6h") |> render_click()
-      assert_patched(view, ~p"/?#{[device_id: target.id, window: "6h"]}")
+      assert_patched(view, ~p"/telemetry?#{[device_id: target.id, window: "6h"]}")
       assert_push_event(view, "telemetry:series", %{window_seconds: 21_600})
     end
 
     test "recovers gracefully when ?device_id is invalid", %{conn: conn} do
       device = device_fixture(%{name: "Fallback Meter", ref: "FB-01"})
 
-      {:ok, view, _html} = live(conn, ~p"/?device_id=not-a-uuid")
+      {:ok, view, _html} = live(conn, ~p"/telemetry?device_id=not-a-uuid")
       assert render(view) =~ device.name
     end
   end

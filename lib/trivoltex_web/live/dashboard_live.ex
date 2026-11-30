@@ -320,7 +320,7 @@ defmodule TrivoltexWeb.DashboardLive do
   end
 
   defp dashboard_path(device_id, window) do
-    ~p"/?#{[device_id: device_id, window: window]}"
+    ~p"/telemetry?#{[device_id: device_id, window: window]}"
   end
 
   defp page_title_for(nil), do: gettext("Telemetry")

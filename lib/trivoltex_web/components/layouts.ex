@@ -18,7 +18,7 @@ defmodule TrivoltexWeb.Layouts do
 
   attr :active_nav, :atom,
     default: nil,
-    doc: "active primary navigation section (:dashboard | :devices)"
+    doc: "active primary navigation section (:dashboard | :overview | :devices)"
 
   attr :wide, :boolean, default: false, doc: "uses the wide telemetry canvas container when true"
 
@@ -33,13 +33,14 @@ defmodule TrivoltexWeb.Layouts do
     ~H"""
     <div class="min-h-screen flex flex-col bg-[var(--tv-canvas)] text-[var(--tv-ink)]">
       <header class="sticky top-0 z-40 h-14 border-b border-[var(--tv-rail-border)] bg-[var(--tv-rail-bg)] text-[var(--tv-rail-ink)]">
-        <div class="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
-          <div class="flex min-w-0 items-center gap-2 sm:gap-6">
+        <div class="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-1 px-2 sm:gap-4 sm:px-6 lg:px-8">
+          <div class="flex min-w-0 items-center gap-1 sm:gap-6">
             <.link
               navigate={~p"/"}
+              aria-label="Trivoltex"
               class="flex shrink-0 items-center gap-2 text-[var(--tv-rail-ink)] hover:opacity-90 transition-opacity"
             >
-              <span class="flex size-8 shrink-0 items-center justify-center rounded-lg border border-[#242a31] bg-[#080c10] text-[#2c9bf3]">
+              <span class="flex size-7 shrink-0 items-center justify-center rounded-lg border border-[#242a31] bg-[#080c10] text-[#2c9bf3] sm:size-8">
                 <svg viewBox="0 0 24 24" fill="none" class="size-4" aria-hidden="true">
                   <path
                     d="M3 15.5c2.2-6 4.4-6 6.6 0s4.4 6 6.6 0"
@@ -56,14 +57,33 @@ defmodule TrivoltexWeb.Layouts do
                   />
                 </svg>
               </span>
-              <span class="text-sm font-semibold tracking-[-0.02em] sm:text-[15px]">Trivoltex</span>
+              <span class="hidden text-sm font-semibold tracking-[-0.02em] sm:inline sm:text-[15px]">
+                Trivoltex
+              </span>
             </.link>
 
-            <nav aria-label={gettext("Primary")} class="flex items-center gap-0.5 sm:gap-1">
+            <nav aria-label={gettext("Primary")} class="flex min-w-0 items-center gap-0.5 sm:gap-1">
               <.link
+                id="nav-overview-link"
                 navigate={~p"/"}
                 class={[
-                  "inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors duration-150 sm:px-3 sm:text-sm",
+                  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-1 py-1.5 text-[11px] font-medium transition-colors duration-150 sm:px-3 sm:text-sm",
+                  if(@active_nav == :overview,
+                    do: "bg-white/12 text-white",
+                    else:
+                      "text-[var(--tv-rail-muted)] hover:bg-[var(--tv-rail-hover)] hover:text-white"
+                  )
+                ]}
+              >
+                <.icon name="hero-chart-bar-square-micro" class="hidden size-4 sm:inline-block" />
+                <span>{gettext("Overview")}</span>
+              </.link>
+
+              <.link
+                id="nav-telemetry-link"
+                navigate={~p"/telemetry"}
+                class={[
+                  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-1 py-1.5 text-[11px] font-medium transition-colors duration-150 sm:px-3 sm:text-sm",
                   if(@active_nav == :dashboard,
                     do: "bg-white/12 text-white",
                     else:
@@ -78,7 +98,7 @@ defmodule TrivoltexWeb.Layouts do
               <.link
                 navigate={~p"/devices"}
                 class={[
-                  "inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors duration-150 sm:px-3 sm:text-sm",
+                  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-1 py-1.5 text-[11px] font-medium transition-colors duration-150 sm:px-3 sm:text-sm",
                   if(@active_nav == :devices,
                     do: "bg-white/12 text-white",
                     else:
@@ -92,7 +112,7 @@ defmodule TrivoltexWeb.Layouts do
             </nav>
           </div>
 
-          <div class="flex shrink-0 items-center gap-2 sm:gap-3">
+          <div class="flex shrink-0 items-center gap-1 sm:gap-3">
             <.locale_switcher locale={@locale} />
             <.theme_toggle />
           </div>
@@ -180,7 +200,7 @@ defmodule TrivoltexWeb.Layouts do
         aria-current={if(@locale == "pt_BR", do: "true", else: "false")}
         title={gettext("Portuguese (Brazil)")}
         class={[
-          "inline-flex h-7 w-9 items-center justify-center rounded-[4px] transition-all duration-150",
+          "inline-flex h-7 w-[22px] items-center justify-center rounded-[4px] transition-all duration-150 sm:w-9",
           if(@locale == "pt_BR",
             do: "bg-white/20 ring-1 ring-white/40 shadow-xs opacity-100",
             else: "opacity-40 grayscale-[45%] hover:opacity-85 hover:grayscale-0 hover:bg-white/5"
@@ -189,7 +209,7 @@ defmodule TrivoltexWeb.Layouts do
       >
         <svg
           viewBox="0 0 24 16"
-          class="h-3.5 w-[21px] rounded-[2px] shadow-xs"
+          class="h-[11px] w-[15px] rounded-[2px] shadow-xs sm:h-3.5 sm:w-[21px]"
           aria-hidden="true"
         >
           <rect width="24" height="16" fill="#009B3A" />
@@ -213,7 +233,7 @@ defmodule TrivoltexWeb.Layouts do
         aria-current={if(@locale == "en", do: "true", else: "false")}
         title={gettext("English")}
         class={[
-          "inline-flex h-7 w-9 items-center justify-center rounded-[4px] transition-all duration-150",
+          "inline-flex h-7 w-[22px] items-center justify-center rounded-[4px] transition-all duration-150 sm:w-9",
           if(@locale == "en",
             do: "bg-white/20 ring-1 ring-white/40 shadow-xs opacity-100",
             else: "opacity-40 grayscale-[45%] hover:opacity-85 hover:grayscale-0 hover:bg-white/5"
@@ -222,7 +242,7 @@ defmodule TrivoltexWeb.Layouts do
       >
         <svg
           viewBox="0 0 24 16"
-          class="h-3.5 w-[21px] rounded-[2px] shadow-xs"
+          class="h-[11px] w-[15px] rounded-[2px] shadow-xs sm:h-3.5 sm:w-[21px]"
           aria-hidden="true"
         >
           <rect width="24" height="16" fill="#012169" />
@@ -258,11 +278,11 @@ defmodule TrivoltexWeb.Layouts do
         id="theme-toggle-system"
         aria-label={gettext("Use system theme")}
         title={gettext("System theme")}
-        class="relative z-10 flex h-7 w-7 sm:w-8 cursor-pointer items-center justify-center rounded-[4px] text-[var(--tv-rail-muted)] hover:text-white [[data-theme-source=system]_&]:text-white transition-colors"
+        class="relative z-10 flex h-7 w-[22px] sm:w-8 cursor-pointer items-center justify-center rounded-[4px] text-[var(--tv-rail-muted)] hover:text-white [[data-theme-source=system]_&]:text-white transition-colors"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="system"
       >
-        <.icon name="hero-computer-desktop-micro" class="size-4" />
+        <.icon name="hero-computer-desktop-micro" class="size-3.5 sm:size-4" />
       </button>
 
       <button
@@ -270,11 +290,11 @@ defmodule TrivoltexWeb.Layouts do
         id="theme-toggle-light"
         aria-label={gettext("Use light theme")}
         title={gettext("Light theme")}
-        class="relative z-10 flex h-7 w-7 sm:w-8 cursor-pointer items-center justify-center rounded-[4px] text-[var(--tv-rail-muted)] hover:text-white [[data-theme-source=user][data-theme=light]_&]:text-white transition-colors"
+        class="relative z-10 flex h-7 w-[22px] sm:w-8 cursor-pointer items-center justify-center rounded-[4px] text-[var(--tv-rail-muted)] hover:text-white [[data-theme-source=user][data-theme=light]_&]:text-white transition-colors"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="light"
       >
-        <.icon name="hero-sun-micro" class="size-4" />
+        <.icon name="hero-sun-micro" class="size-3.5 sm:size-4" />
       </button>
 
       <button
@@ -282,11 +302,11 @@ defmodule TrivoltexWeb.Layouts do
         id="theme-toggle-dark"
         aria-label={gettext("Use dark theme")}
         title={gettext("Dark theme")}
-        class="relative z-10 flex h-7 w-7 sm:w-8 cursor-pointer items-center justify-center rounded-[4px] text-[var(--tv-rail-muted)] hover:text-white [[data-theme-source=user][data-theme=dark]_&]:text-white transition-colors"
+        class="relative z-10 flex h-7 w-[22px] sm:w-8 cursor-pointer items-center justify-center rounded-[4px] text-[var(--tv-rail-muted)] hover:text-white [[data-theme-source=user][data-theme=dark]_&]:text-white transition-colors"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="dark"
       >
-        <.icon name="hero-moon-micro" class="size-4" />
+        <.icon name="hero-moon-micro" class="size-3.5 sm:size-4" />
       </button>
     </div>
     """

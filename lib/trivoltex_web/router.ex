@@ -21,7 +21,8 @@ defmodule TrivoltexWeb.Router do
     post "/locale/:locale", LocaleController, :update
 
     live_session :default, on_mount: [TrivoltexWeb.Locale] do
-      live "/", DashboardLive, :index
+      live "/", OverviewLive, :index
+      live "/telemetry", DashboardLive, :index
 
       live "/devices", DeviceLive.Index, :index
       live "/devices/new", DeviceLive.Form, :new
