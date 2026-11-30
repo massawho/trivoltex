@@ -4,6 +4,7 @@ defmodule TrivoltexWeb.Router do
   pipeline :browser do
     plug :accepts, ["html"]
     plug :fetch_session
+    plug TrivoltexWeb.Locale
     plug :fetch_live_flash
     plug :put_root_layout, html: {TrivoltexWeb.Layouts, :root}
     plug :protect_from_forgery
@@ -17,12 +18,16 @@ defmodule TrivoltexWeb.Router do
   scope "/", TrivoltexWeb do
     pipe_through :browser
 
-    live "/", DashboardLive, :index
+    post "/locale/:locale", LocaleController, :update
 
-    live "/devices", DeviceLive.Index, :index
-    live "/devices/new", DeviceLive.Form, :new
-    live "/devices/:id", DeviceLive.Show, :show
-    live "/devices/:id/edit", DeviceLive.Form, :edit
+    live_session :default, on_mount: [TrivoltexWeb.Locale] do
+      live "/", DashboardLive, :index
+
+      live "/devices", DeviceLive.Index, :index
+      live "/devices/new", DeviceLive.Form, :new
+      live "/devices/:id", DeviceLive.Show, :show
+      live "/devices/:id/edit", DeviceLive.Form, :edit
+    end
   end
 
   scope "/api/v1", TrivoltexWeb do

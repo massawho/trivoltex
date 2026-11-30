@@ -63,6 +63,11 @@ config :logger, :default_formatter,
   format: "$time $metadata[$level] $message\n",
   metadata: [:request_id]
 
+# Configure Gettext (PT-BR default, EN fallback)
+config :trivoltex, TrivoltexWeb.Gettext,
+  default_locale: "pt_BR",
+  locales: ~w(pt_BR en)
+
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 
