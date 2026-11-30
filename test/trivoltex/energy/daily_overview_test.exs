@@ -5,6 +5,7 @@ defmodule Trivoltex.Energy.DailyOverviewTest do
 
   alias Trivoltex.Energy.DailyOverview
   alias Trivoltex.Energy.Reading
+  alias Trivoltex.Energy.TimeRange
   alias Trivoltex.Repo
 
   defp insert_reading!(device, inserted_at, attrs) do
@@ -151,6 +152,50 @@ defmodule Trivoltex.Energy.DailyOverviewTest do
       imported_s = Enum.find(overview.hourly_chart.series, &(&1.id == "#{bidir.id}:imported"))
       assert_in_delta Enum.at(exported_s.values, 12), 5.0, 0.001
       assert_in_delta Enum.at(imported_s.values, 12), 1.0, 0.001
+    end
+  end
+
+  describe "load_range/2 adaptive bucketing and hourly/daily energy grouping" do
+    test "uses raw points and hourly deltas for <= 2h ranges, and 30m avg + daily deltas for 7d ranges" do
+      meter = device_fixture(%{name: "Workshop Load", ref: "WK-01"})
+
+      # Baseline before range
+      insert_reading!(meter, ~U[2026-11-28 11:55:00Z], %{pt: 500.0, ept: 100.0})
+      # Day 1 (Nov 28) readings 30s apart
+      insert_reading!(meter, ~U[2026-11-28 12:10:00Z], %{pt: 1000.0, ept: 102.0})
+      insert_reading!(meter, ~U[2026-11-28 12:10:30Z], %{pt: 1400.0, ept: 103.5})
+      # Day 3 (Nov 30) reading
+      insert_reading!(meter, ~U[2026-11-30 12:10:00Z], %{pt: 800.0, ept: 110.0})
+
+      # 1h custom range around Nov 28 12:00-13:00 UTC -> raw readings + hourly bars
+      short_range =
+        TimeRange.build_custom(~U[2026-11-28 12:00:00Z], ~U[2026-11-28 13:00:00Z], "UTC")
+
+      short_overview = DailyOverview.load_range(short_range)
+      assert short_overview.bucket_spec.mode == :raw
+      assert short_overview.energy_granularity == :hourly
+      assert [dev_short] = short_overview.devices
+      assert_in_delta dev_short.summary.consumed_kwh, 3.5, 0.001
+      assert [%{points: [[_, 1000.0], [_, 1400.0]]}] = short_overview.power_chart.series
+
+      # 7d custom range -> 30-minute AVG power buckets + daily energy bars
+      long_range =
+        TimeRange.build_custom(~U[2026-11-24 00:00:00Z], ~U[2026-12-01 00:00:00Z], "UTC")
+
+      long_overview = DailyOverview.load_range(long_range)
+      assert long_overview.bucket_spec.bucket_seconds == 1_800
+      assert long_overview.energy_granularity == :daily
+      assert [dev_long] = long_overview.devices
+      # 103.5 - 100.0 (Nov 28) + 110.0 - 103.5 (Nov 30) = 10.0 kWh total in range
+      assert_in_delta dev_long.summary.consumed_kwh, 10.0, 0.001
+
+      # 11:55 (500.0) in 11:30 bucket, 12:10+12:10:30 (avg 1200.0) in 12:00 bucket, Nov 30 (800.0)
+      assert [%{points: [[t1, 500.0], [t2, 1200.0], [t3, 800.0]]}] =
+               long_overview.power_chart.series
+
+      assert is_integer(t1) and is_integer(t2) and is_integer(t3)
+      assert long_overview.energy_chart.granularity == "daily"
+      assert length(long_overview.energy_chart.slots) >= 7
     end
   end
 end

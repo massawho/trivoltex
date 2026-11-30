@@ -14,6 +14,7 @@ defmodule Trivoltex.Energy.DailyOverview do
 
   import Ecto.Query, warn: false
 
+  alias Trivoltex.Energy.TimeRange
   alias Trivoltex.Repo
 
   @default_timezone "America/Sao_Paulo"
@@ -172,6 +173,127 @@ defmodule Trivoltex.Energy.DailyOverview do
         hourly_chart: build_hourly_chart_payload(devices_with_metrics, bounds)
       }
     end
+  end
+
+  @doc """
+  Builds a multi-device overview projection for any `%TimeRange{}` with:
+  - Adaptive SQL power bucketing (`Raw`, `1m`, `5m`, `30m`, `2h` AVG)
+  - Adaptive energy delta bar grouping (`:hourly` when `<= 48h`, `:daily` when `> 48h`)
+  - Exact per-device energy summary cards scoped strictly to `[from_utc, to_utc]`
+  """
+  def load_range(%TimeRange{} = range, _opts \\ []) do
+    tz = range.timezone
+    bucket_spec = TimeRange.bucket_spec(range)
+    energy_granularity = TimeRange.energy_granularity(range)
+    local_today = TimeRange.local_today(tz)
+
+    slots =
+      generate_energy_slots(
+        range.from_utc,
+        range.to_utc,
+        tz,
+        energy_granularity,
+        range.end_exclusive?
+      )
+
+    slot_keys = Enum.map(slots, & &1.start_ms)
+
+    raw_devices =
+      fetch_active_devices_in_range(range.from_utc, range.to_utc, range.end_exclusive?)
+
+    if raw_devices == [] do
+      empty_range_overview(range, local_today, bucket_spec, energy_granularity, slots)
+    else
+      classified = classify_and_order_devices(raw_devices)
+      device_ids = Enum.map(classified, & &1.raw_id)
+
+      baselines = fetch_pre_day_baselines(device_ids, range.from_utc)
+
+      power_rows =
+        fetch_adaptive_power_series(
+          range.from_utc,
+          range.to_utc,
+          bucket_spec,
+          range.end_exclusive?
+        )
+
+      slot_rows =
+        fetch_slot_counters(
+          range.from_utc,
+          range.to_utc,
+          tz,
+          energy_granularity,
+          range.end_exclusive?
+        )
+
+      power_by_device = group_adaptive_power_rows(power_rows)
+      slots_by_device = group_slot_rows(slot_rows)
+
+      devices_with_metrics =
+        Enum.map(classified, fn dev ->
+          baseline = Map.get(baselines, dev.id)
+          slot_map = Map.get(slots_by_device, dev.id, %{})
+          power_points = Map.get(power_by_device, dev.id, [])
+
+          slot_deltas = compute_device_slot_deltas(dev.mode, slot_keys, slot_map, baseline)
+          summary = compute_device_daily_summary(dev.mode, slot_deltas)
+
+          dev
+          |> Map.delete(:raw_id)
+          |> Map.put(:slot_deltas, slot_deltas)
+          |> Map.put(:summary, summary)
+          |> Map.put(:power_points, power_points)
+        end)
+
+      last_reading_at =
+        devices_with_metrics
+        |> Enum.map(& &1.last_reading_at)
+        |> Enum.reject(&is_nil/1)
+        |> Enum.max(DateTime, fn -> nil end)
+
+      %{
+        range: range,
+        timezone: tz,
+        local_today: local_today,
+        viewing_today?: range.preset == "today" and not range.pinned?,
+        is_live?: not range.pinned?,
+        bucket_spec: bucket_spec,
+        energy_granularity: energy_granularity,
+        last_reading_at: last_reading_at,
+        devices: Enum.map(devices_with_metrics, &Map.delete(&1, :power_points)),
+        power_chart: build_range_power_chart_payload(devices_with_metrics, range, bucket_spec),
+        energy_chart:
+          build_range_energy_chart_payload(devices_with_metrics, range, energy_granularity, slots)
+      }
+    end
+  end
+
+  @doc """
+  Computes ordered counter deltas over arbitrary time `slot_keys` (`[start_ms, ...]`),
+  using `baseline` before the first slot and clamping negative meter-reset jumps to `0.0`.
+  """
+  def compute_slot_counter_deltas(slot_keys, slot_stats_map, baseline)
+      when is_list(slot_keys) and is_map(slot_stats_map) do
+    {deltas_rev, _prev} =
+      Enum.reduce(slot_keys, {[], to_float_or_nil(baseline)}, fn slot_key, {acc, prev_max} ->
+        case Map.get(slot_stats_map, slot_key) do
+          %{max: max_val, min: min_val} when is_number(max_val) ->
+            raw_delta =
+              cond do
+                is_number(prev_max) -> max_val - prev_max
+                is_number(min_val) -> max_val - min_val
+                true -> 0.0
+              end
+
+            clamped = max(0.0, raw_delta * 1.0)
+            {[clamped | acc], max_val * 1.0}
+
+          _ ->
+            {[nil | acc], prev_max}
+        end
+      end)
+
+    Enum.reverse(deltas_rev)
   end
 
   @doc """
@@ -593,4 +715,354 @@ defmodule Trivoltex.Energy.DailyOverview do
 
   defp to_utc_datetime_or_nil(nil), do: nil
   defp to_utc_datetime_or_nil(dt), do: to_utc_datetime!(dt)
+
+  defp empty_range_overview(range, local_today, bucket_spec, energy_granularity, slots) do
+    %{
+      range: range,
+      timezone: range.timezone,
+      local_today: local_today,
+      viewing_today?: range.preset == "today" and not range.pinned?,
+      is_live?: not range.pinned?,
+      bucket_spec: bucket_spec,
+      energy_granularity: energy_granularity,
+      last_reading_at: nil,
+      devices: [],
+      power_chart: %{
+        from_ms: DateTime.to_unix(range.from_utc, :millisecond),
+        to_ms: DateTime.to_unix(range.to_utc, :millisecond),
+        timezone: range.timezone,
+        is_live: not range.pinned?,
+        viewing_today: range.preset == "today" and not range.pinned?,
+        bucket_mode: Atom.to_string(bucket_spec.mode),
+        bucket_seconds: bucket_spec.bucket_seconds,
+        bucket_label: bucket_spec.label,
+        series: []
+      },
+      energy_chart: %{
+        from_ms: DateTime.to_unix(range.from_utc, :millisecond),
+        to_ms: DateTime.to_unix(range.to_utc, :millisecond),
+        timezone: range.timezone,
+        is_live: not range.pinned?,
+        granularity: Atom.to_string(energy_granularity),
+        slots: slots,
+        series: []
+      }
+    }
+  end
+
+  defp fetch_active_devices_in_range(from_utc, to_utc, end_exclusive?) do
+    upper_op = if end_exclusive?, do: "<", else: "<="
+
+    {:ok, %{rows: rows}} =
+      Repo.query(
+        """
+        SELECT
+          d.id,
+          d.name,
+          d.ref,
+          COUNT(r.id)::integer AS reading_count,
+          COUNT(r.ept_g)::integer AS ept_g_count,
+          COUNT(r.ept_c)::integer AS ept_c_count,
+          COUNT(r.ept)::integer AS ept_count,
+          MAX(r.inserted_at) AS last_reading_at
+        FROM devices d
+        INNER JOIN readings r ON r.device_id = d.id
+        WHERE r.inserted_at >= $1
+          AND r.inserted_at #{upper_op} $2
+        GROUP BY d.id, d.name, d.ref
+        ORDER BY d.name ASC, d.ref ASC, d.id ASC
+        """,
+        [from_utc, to_utc]
+      )
+
+    Enum.map(rows, fn [
+                        raw_id,
+                        name,
+                        ref,
+                        reading_count,
+                        ept_g_count,
+                        ept_c_count,
+                        ept_count,
+                        last_reading_at
+                      ] ->
+      id = decode_uuid!(raw_id)
+      mode = if ept_g_count > 0 or ept_c_count > 0, do: :bidirectional, else: :unidirectional
+
+      %{
+        raw_id: raw_id,
+        id: id,
+        name: name,
+        ref: ref,
+        mode: mode,
+        reading_count: reading_count,
+        has_ept_g?: ept_g_count > 0,
+        has_ept_c?: ept_c_count > 0,
+        has_ept?: ept_count > 0,
+        last_reading_at: to_utc_datetime_or_nil(last_reading_at)
+      }
+    end)
+  end
+
+  defp fetch_adaptive_power_series(from_utc, to_utc, %{mode: :raw}, end_exclusive?) do
+    upper_op = if end_exclusive?, do: "<", else: "<="
+
+    {:ok, %{rows: rows}} =
+      Repo.query(
+        """
+        SELECT
+          r.device_id,
+          ((EXTRACT(EPOCH FROM (r.inserted_at AT TIME ZONE 'UTC'))::bigint) * 1000)::bigint AS t_ms,
+          r.pt::double precision AS pt
+        FROM readings r
+        WHERE r.inserted_at >= $1
+          AND r.inserted_at #{upper_op} $2
+          AND r.pt IS NOT NULL
+        ORDER BY r.device_id, r.inserted_at ASC, r.id ASC
+        """,
+        [from_utc, to_utc]
+      )
+
+    rows
+  end
+
+  defp fetch_adaptive_power_series(
+         from_utc,
+         to_utc,
+         %{mode: :avg, bucket_seconds: bucket_seconds},
+         end_exclusive?
+       ) do
+    upper_op = if end_exclusive?, do: "<", else: "<="
+
+    {:ok, %{rows: rows}} =
+      Repo.query(
+        """
+        SELECT
+          r.device_id,
+          (((FLOOR(EXTRACT(EPOCH FROM (r.inserted_at AT TIME ZONE 'UTC')) / $3::double precision)::bigint) * $3::bigint) * 1000)::bigint AS bucket_t_ms,
+          AVG(r.pt)::double precision AS avg_pt
+        FROM readings r
+        WHERE r.inserted_at >= $1
+          AND r.inserted_at #{upper_op} $2
+          AND r.pt IS NOT NULL
+        GROUP BY r.device_id, bucket_t_ms
+        ORDER BY bucket_t_ms ASC
+        """,
+        [from_utc, to_utc, bucket_seconds]
+      )
+
+    rows
+  end
+
+  defp group_adaptive_power_rows(rows) do
+    rows
+    |> Enum.reduce(%{}, fn [raw_id, t_ms, pt], acc ->
+      device_id = decode_uuid!(raw_id)
+      point = [to_int!(t_ms), Float.round(pt * 1.0, 2)]
+      Map.update(acc, device_id, [point], &[point | &1])
+    end)
+    |> Map.new(fn {device_id, pts_rev} -> {device_id, Enum.reverse(pts_rev)} end)
+  end
+
+  defp generate_energy_slots(from_utc, to_utc, timezone, granularity, end_exclusive?) do
+    effective_to =
+      if end_exclusive? do
+        DateTime.add(to_utc, -1, :second)
+      else
+        to_utc
+      end
+
+    effective_to =
+      if DateTime.compare(effective_to, from_utc) == :lt, do: from_utc, else: effective_to
+
+    {trunc_unit, step_interval, short_fmt, full_fmt} =
+      case granularity do
+        :hourly -> {"hour", "1 hour", "HH24", "YYYY-MM-DD HH24:00"}
+        :daily -> {"day", "1 day", "MM/DD", "YYYY-MM-DD"}
+      end
+
+    {:ok, %{rows: rows}} =
+      Repo.query(
+        """
+        SELECT
+          ((EXTRACT(EPOCH FROM (slot AT TIME ZONE $3))::bigint) * 1000)::bigint AS start_ms,
+          ((EXTRACT(EPOCH FROM ((slot + interval '#{step_interval}') AT TIME ZONE $3))::bigint) * 1000)::bigint AS end_ms,
+          to_char(slot, $4) AS short_label,
+          to_char(slot, $5) AS full_label
+        FROM generate_series(
+          date_trunc('#{trunc_unit}', ($1::timestamptz AT TIME ZONE $3)),
+          date_trunc('#{trunc_unit}', ($2::timestamptz AT TIME ZONE $3)),
+          interval '#{step_interval}'
+        ) AS slot
+        """,
+        [from_utc, effective_to, timezone, short_fmt, full_fmt]
+      )
+
+    Enum.map(rows, fn [start_ms, end_ms, short_label, full_label] ->
+      %{
+        start_ms: to_int!(start_ms),
+        end_ms: to_int!(end_ms),
+        short_label: short_label,
+        full_label: full_label
+      }
+    end)
+  end
+
+  defp fetch_slot_counters(from_utc, to_utc, timezone, granularity, end_exclusive?) do
+    upper_op = if end_exclusive?, do: "<", else: "<="
+    trunc_unit = if granularity == :hourly, do: "hour", else: "day"
+
+    {:ok, %{rows: rows}} =
+      Repo.query(
+        """
+        SELECT
+          r.device_id,
+          ((EXTRACT(EPOCH FROM (date_trunc('#{trunc_unit}', (r.inserted_at AT TIME ZONE 'UTC') AT TIME ZONE $3) AT TIME ZONE $3))::bigint) * 1000)::bigint AS slot_start_ms,
+          MAX(r.ept_g)::double precision AS max_ept_g,
+          MIN(r.ept_g)::double precision AS min_ept_g,
+          MAX(r.ept_c)::double precision AS max_ept_c,
+          MIN(r.ept_c)::double precision AS min_ept_c,
+          MAX(r.ept)::double precision AS max_ept,
+          MIN(r.ept)::double precision AS min_ept
+        FROM readings r
+        WHERE r.inserted_at >= $1
+          AND r.inserted_at #{upper_op} $2
+        GROUP BY r.device_id, slot_start_ms
+        ORDER BY slot_start_ms ASC
+        """,
+        [from_utc, to_utc, timezone]
+      )
+
+    rows
+  end
+
+  defp group_slot_rows(rows) do
+    Enum.reduce(rows, %{}, fn [
+                                raw_id,
+                                slot_start_ms,
+                                max_g,
+                                min_g,
+                                max_c,
+                                min_c,
+                                max_ept,
+                                min_ept
+                              ],
+                              acc ->
+      device_id = decode_uuid!(raw_id)
+      device_map = Map.get(acc, device_id, %{})
+
+      entry = %{
+        ept_g: %{max: max_g, min: min_g},
+        ept_c: %{max: max_c, min: min_c},
+        ept: %{max: max_ept, min: min_ept}
+      }
+
+      Map.put(acc, device_id, Map.put(device_map, to_int!(slot_start_ms), entry))
+    end)
+  end
+
+  defp to_int!(val) when is_integer(val), do: val
+  defp to_int!(%Decimal{} = d), do: Decimal.to_integer(d)
+  defp to_int!(val) when is_float(val), do: round(val)
+
+  defp compute_device_slot_deltas(:bidirectional, slot_keys, slot_map, baseline) do
+    g_stats = extract_register_stats(slot_map, :ept_g)
+    c_stats = extract_register_stats(slot_map, :ept_c)
+
+    %{
+      exported: compute_slot_counter_deltas(slot_keys, g_stats, baseline && baseline.ept_g),
+      imported: compute_slot_counter_deltas(slot_keys, c_stats, baseline && baseline.ept_c)
+    }
+  end
+
+  defp compute_device_slot_deltas(:unidirectional, slot_keys, slot_map, baseline) do
+    ept_stats = extract_register_stats(slot_map, :ept)
+
+    %{
+      consumed: compute_slot_counter_deltas(slot_keys, ept_stats, baseline && baseline.ept)
+    }
+  end
+
+  defp build_range_power_chart_payload(devices, range, bucket_spec) do
+    series =
+      Enum.map(devices, fn dev ->
+        %{
+          id: dev.id,
+          name: dev.name,
+          ref: dev.ref,
+          mode: Atom.to_string(dev.mode),
+          role_index: dev.role_index,
+          css_var: dev.accent && dev.accent.css_var,
+          points: dev.power_points
+        }
+      end)
+
+    %{
+      from_ms: DateTime.to_unix(range.from_utc, :millisecond),
+      to_ms: DateTime.to_unix(range.to_utc, :millisecond),
+      timezone: range.timezone,
+      is_live: not range.pinned?,
+      viewing_today: range.preset == "today" and not range.pinned?,
+      bucket_mode: Atom.to_string(bucket_spec.mode),
+      bucket_seconds: bucket_spec.bucket_seconds,
+      bucket_label: bucket_spec.label,
+      series: series
+    }
+  end
+
+  defp build_range_energy_chart_payload(devices, range, energy_granularity, slots) do
+    bidir_count = Enum.count(devices, &(&1.mode == :bidirectional))
+
+    series =
+      Enum.flat_map(devices, fn dev ->
+        case dev.mode do
+          :bidirectional ->
+            [
+              %{
+                id: "#{dev.id}:exported",
+                device_id: dev.id,
+                device_name: dev.name,
+                kind: "exported",
+                multi_bidir: bidir_count > 1,
+                css_var: "--tv-export",
+                total_kwh: dev.summary.exported_kwh,
+                values: round_nullable_list(dev.slot_deltas.exported)
+              },
+              %{
+                id: "#{dev.id}:imported",
+                device_id: dev.id,
+                device_name: dev.name,
+                kind: "imported",
+                multi_bidir: bidir_count > 1,
+                css_var: "--tv-warn",
+                total_kwh: dev.summary.imported_kwh,
+                values: round_nullable_list(dev.slot_deltas.imported)
+              }
+            ]
+
+          :unidirectional ->
+            [
+              %{
+                id: "#{dev.id}:consumed",
+                device_id: dev.id,
+                device_name: dev.name,
+                kind: "consumed",
+                multi_bidir: false,
+                css_var: dev.accent.css_var,
+                total_kwh: dev.summary.consumed_kwh,
+                values: round_nullable_list(dev.slot_deltas.consumed)
+              }
+            ]
+        end
+      end)
+
+    %{
+      from_ms: DateTime.to_unix(range.from_utc, :millisecond),
+      to_ms: DateTime.to_unix(range.to_utc, :millisecond),
+      timezone: range.timezone,
+      is_live: not range.pinned?,
+      granularity: Atom.to_string(energy_granularity),
+      slots: slots,
+      series: series
+    }
+  end
 end
