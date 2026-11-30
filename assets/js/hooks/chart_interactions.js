@@ -38,7 +38,7 @@ export function formatLocalBrushStamp(ms, spanMs, timezone) {
     const mm = get("minute")
     const ss = opts.second ? `:${get("second")}` : ""
     if (opts.month) {
-      return `${get("month")}/${get("day")} ${hh}:${mm}${ss}`
+      return `${get("day")}/${get("month")} ${hh}:${mm}${ss}`
     }
     return `${hh}:${mm}${ss}`
   } catch (_err) {
@@ -46,7 +46,7 @@ export function formatLocalBrushStamp(ms, spanMs, timezone) {
     const mm = pad2(d.getMinutes())
     const ss = spanMs < 3 * 3600 * 1000 ? `:${pad2(d.getSeconds())}` : ""
     if (spanMs >= 18 * 3600 * 1000) {
-      return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${hh}:${mm}${ss}`
+      return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)} ${hh}:${mm}${ss}`
     }
     return `${hh}:${mm}${ss}`
   }

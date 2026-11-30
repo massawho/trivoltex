@@ -83,8 +83,8 @@ function formatAxisTimestamp(ms, spanMs, timezone) {
     const parts = new Intl.DateTimeFormat("en-GB", opts).formatToParts(d)
     const get = (t) => parts.find((p) => p.type === t)?.value || "00"
     const hh = get("hour") === "24" ? "00" : get("hour")
-    if (spanMs > 72 * 3600 * 1000) return `${get("month")}/${get("day")}`
-    if (spanMs > 25 * 3600 * 1000) return `${get("month")}/${get("day")} ${hh}:${get("minute")}`
+    if (spanMs > 72 * 3600 * 1000) return `${get("day")}/${get("month")}`
+    if (spanMs > 25 * 3600 * 1000) return `${get("day")}/${get("month")} ${hh}:${get("minute")}`
     if (spanMs > 2 * 3600 * 1000) return `${hh}:${get("minute")}`
     return `${hh}:${get("minute")}:${get("second")}`
   } catch (_err) {

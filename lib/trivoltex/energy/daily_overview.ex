@@ -877,7 +877,7 @@ defmodule Trivoltex.Energy.DailyOverview do
     {trunc_unit, step_interval, short_fmt, full_fmt} =
       case granularity do
         :hourly -> {"hour", "1 hour", "HH24", "YYYY-MM-DD HH24:00"}
-        :daily -> {"day", "1 day", "MM/DD", "YYYY-MM-DD"}
+        :daily -> {"day", "1 day", "DD/MM", "YYYY-MM-DD"}
       end
 
     {:ok, %{rows: rows}} =

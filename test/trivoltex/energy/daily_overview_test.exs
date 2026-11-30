@@ -196,6 +196,7 @@ defmodule Trivoltex.Energy.DailyOverviewTest do
       assert is_integer(t1) and is_integer(t2) and is_integer(t3)
       assert long_overview.energy_chart.granularity == "daily"
       assert length(long_overview.energy_chart.slots) >= 7
+      assert hd(long_overview.energy_chart.slots).short_label == "24/11"
     end
   end
 end

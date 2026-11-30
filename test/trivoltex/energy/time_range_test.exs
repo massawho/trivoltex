@@ -133,4 +133,19 @@ defmodule Trivoltex.Energy.TimeRangeTest do
                TimeRange.parse_local_range("2026-11-30 14:00", "2026-11-30 12:30", "UTC")
     end
   end
+
+  describe "range_label formatting" do
+    test "uses DD/MM HH:MM for multi-day ranges" do
+      now = ~U[2026-11-30 15:00:00Z]
+
+      {range, true} =
+        TimeRange.from_params(
+          %{"from" => "2026-11-05T08:15:00Z", "to" => "2026-11-30T14:45:00Z"},
+          timezone: "UTC",
+          now: now
+        )
+
+      assert range.range_label == "05/11 08:15 – 30/11 14:45"
+    end
+  end
 end

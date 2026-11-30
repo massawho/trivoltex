@@ -500,7 +500,7 @@ defmodule Trivoltex.Energy.TimeRange do
     if same_day? do
       "#{Calendar.strftime(from_ndt, "%Y-%m-%d %H:%M")} – #{Calendar.strftime(to_ndt, "%H:%M")}"
     else
-      "#{Calendar.strftime(from_ndt, "%m/%d %H:%M")} – #{Calendar.strftime(to_ndt, "%m/%d %H:%M")}"
+      "#{Calendar.strftime(from_ndt, "%d/%m %H:%M")} – #{Calendar.strftime(to_ndt, "%d/%m %H:%M")}"
     end
   end
 

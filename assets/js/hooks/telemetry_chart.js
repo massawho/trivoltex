@@ -139,10 +139,10 @@ function formatAxisTick(ms, spanMs, timezone) {
     const get = (t) => parts.find((p) => p.type === t)?.value || "00"
     const hh = get("hour") === "24" ? "00" : get("hour")
     if (spanMs > 72 * 3600 * 1000) {
-      return `${get("month")}/${get("day")}`
+      return `${get("day")}/${get("month")}`
     }
     if (spanMs > 18 * 3600 * 1000) {
-      return `${get("month")}/${get("day")} ${hh}:${get("minute")}`
+      return `${get("day")}/${get("month")} ${hh}:${get("minute")}`
     }
     if (spanMs > 3 * 3600 * 1000) {
       return `${hh}:${get("minute")}`
@@ -152,8 +152,11 @@ function formatAxisTick(ms, spanMs, timezone) {
     const hh = pad2(d.getHours())
     const mm = pad2(d.getMinutes())
     const ss = pad2(d.getSeconds())
+    if (spanMs > 72 * 3600 * 1000) {
+      return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`
+    }
     if (spanMs > 18 * 3600 * 1000) {
-      return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${hh}:${mm}`
+      return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)} ${hh}:${mm}`
     }
     if (spanMs > 3 * 3600 * 1000) {
       return `${hh}:${mm}`
