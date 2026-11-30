@@ -1,0 +1,199 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-30T04:15:00Z",
+  "title": "Design System: Trivoltex",
+  "extensions": {
+    "colorMeta": {
+      "cobalt-import": {
+        "role": "primary",
+        "displayName": "Cobalt Import",
+        "canonical": "#1d4ed8",
+        "tonalRamp": ["#0a194d", "#142a7a", "#1e3a8a", "#1d4ed8", "#3b82f6", "#60a5fa", "#bfdbfe", "#eff6ff"]
+      },
+      "emerald-export": {
+        "role": "primary",
+        "displayName": "Emerald Export",
+        "canonical": "#047857",
+        "tonalRamp": ["#022c22", "#064e3b", "#065f46", "#047857", "#10b981", "#34d399", "#a7f3d0", "#ecfdf5"]
+      },
+      "phase-a-vermilion": {
+        "role": "secondary",
+        "displayName": "Phase A Vermilion",
+        "canonical": "#d94e2a",
+        "tonalRamp": ["#4a1408", "#7c2310", "#a83318", "#d94e2a", "#f26d4b", "#f7957c", "#fcc6b8", "#fef2ee"]
+      },
+      "phase-b-ochre": {
+        "role": "secondary",
+        "displayName": "Phase B Ochre",
+        "canonical": "#b7791f",
+        "tonalRamp": ["#422606", "#6b3f0b", "#925a14", "#b7791f", "#d69e2e", "#eab308", "#f9df8b", "#fef9eb"]
+      },
+      "phase-c-teal": {
+        "role": "secondary",
+        "displayName": "Phase C Teal",
+        "canonical": "#0f766e",
+        "tonalRamp": ["#042f2e", "#115e59", "#0f766e", "#0d9488", "#14b8a6", "#2dd4bf", "#99f6e4", "#eefbf9"]
+      },
+      "amber-warning": {
+        "role": "tertiary",
+        "displayName": "Amber Warning",
+        "canonical": "#b45309",
+        "tonalRamp": ["#451a03", "#78350f", "#92400e", "#b45309", "#d97706", "#fbbf24", "#fcd34d", "#fffbeb"]
+      },
+      "rail-obsidian": {
+        "role": "neutral",
+        "displayName": "Rail Obsidian",
+        "canonical": "#101824",
+        "tonalRamp": ["#080c12", "#101824", "#1b2738", "#2b3c54", "#475a75", "#70829a", "#9fb0c6", "#f1f5f9"]
+      },
+      "chalk-canvas": {
+        "role": "neutral",
+        "displayName": "Chalk Canvas",
+        "canonical": "#f3f5f8",
+        "tonalRamp": ["#0f1722", "#243144", "#3f4f63", "#5c6d82", "#94a3b8", "#d5dce6", "#ebeef3", "#f3f5f8"]
+      }
+    },
+    "typographyMeta": {
+      "telemetry-hero": {
+        "displayName": "Telemetry Hero",
+        "purpose": "Net active power (pt) headline readout with tabular alignment."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page titles on device management views."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Operational ledger panel and chart headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Interface controls, device rows, and operational copy."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Table column headers and engineering register group headers."
+      },
+      "telemetry-register": {
+        "displayName": "Telemetry Register",
+        "purpose": "Tabular numeric readings, register codes, timestamps, and units."
+      }
+    },
+    "shadows": [
+      {
+        "name": "overlay-dialog",
+        "value": "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
+        "purpose": "Floating searchable Device Switcher dialog above dimmed backdrop."
+      },
+      {
+        "name": "overlay-tooltip",
+        "value": "0 10px 15px -3px rgba(0, 0, 0, 0.18)",
+        "purpose": "Canvas crosshair tooltips and transient flash notices."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-fast",
+        "value": "150ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Buttons, nav items, theme switcher slide, and register chevron rotation."
+      },
+      {
+        "name": "live-heartbeat",
+        "value": "2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite",
+        "purpose": "Subtle LIVE indicator dot pulse (disabled under prefers-reduced-motion)."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "max-dashboard", "value": "1440px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Navigation Rail",
+      "kind": "nav",
+      "refersTo": "nav-rail",
+      "description": "Committed dark-slate 56px top rail carrying brand mark, Telemetry/Devices navigation, and system/light/dark theme switcher.",
+      "html": "<header class=\"ds-rail\"><div class=\"ds-rail-left\"><span class=\"ds-brand\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 26 26\" fill=\"none\"><rect x=\"1\" y=\"1\" width=\"24\" height=\"24\" rx=\"5\" fill=\"#162131\" stroke=\"#2b3c54\" stroke-width=\"1.25\"/><path d=\"M4.5 13C6.8 7.5 9.2 7.5 11.5 13C13.8 18.5 16.2 18.5 18.5 13\" stroke=\"#f26d4b\" stroke-width=\"1.6\" stroke-linecap=\"round\"/><path d=\"M4.5 16.4C6.8 18.4 9.2 14.5 11.5 10.6C13.8 6.8 16.2 9.5 18.5 15.2\" stroke=\"#eab308\" stroke-width=\"1.45\" stroke-linecap=\"round\"/><path d=\"M4.5 10.2C6.8 14.8 9.2 18.4 11.5 15.4C13.8 12.2 16.2 7.6 18.5 10.8\" stroke=\"#2dd4bf\" stroke-width=\"1.45\" stroke-linecap=\"round\"/></svg><span>Trivoltex</span></span><a class=\"ds-nav-link ds-nav-active\" href=\"#\">Telemetry</a><a class=\"ds-nav-link\" href=\"#\">Devices</a></div></header>",
+      "css": ".ds-rail { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 24px; background: #101824; color: #f1f5f9; border-bottom: 1px solid #202d40; font-family: Inter, system-ui, sans-serif; } .ds-rail-left { display: flex; align-items: center; gap: 16px; } .ds-brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; letter-spacing: -0.02em; } .ds-nav-link { padding: 6px 12px; border-radius: 6px; font-size: 14px; font-weight: 500; color: #93a4bc; text-decoration: none; transition: background 150ms, color 150ms; } .ds-nav-link:hover { background: #1b2738; color: #fff; } .ds-nav-active { background: rgba(255,255,255,0.12); color: #fff; }"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary action button used for device registration and form submission.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Register Device</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 6px; border: 1px solid transparent; background: #1d4ed8; color: #ffffff; font-family: Inter, system-ui, sans-serif; font-size: 14px; font-weight: 500; cursor: pointer; transition: background 150ms; } .ds-btn-primary:hover { background: #1e40af; } .ds-btn-primary:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Device Switcher Trigger",
+      "kind": "input",
+      "refersTo": "button-secondary",
+      "description": "Scalable searchable meter switcher button with live heartbeat dot and reference badge.",
+      "html": "<button class=\"ds-switcher-btn\" type=\"button\"><span class=\"ds-dot\"></span><span class=\"ds-name\">SM-31W</span><span class=\"ds-ref\">1</span><span class=\"ds-key\">/</span></button>",
+      "css": ".ds-switcher-btn { display: inline-flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 6px; border: 1px solid #d5dce6; background: #ebeef3; color: #0f1722; font-family: Inter, system-ui, sans-serif; font-size: 14px; font-weight: 600; cursor: pointer; transition: border-color 150ms, background 150ms; } .ds-switcher-btn:hover { border-color: #b4c0d0; background: #e4e9f0; } .ds-dot { width: 8px; height: 8px; border-radius: 9999px; background: #047857; } .ds-ref { font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 500; padding: 2px 6px; border-radius: 4px; border: 1px solid #d5dce6; background: #ffffff; color: #3f4f63; } .ds-key { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #5c6d82; }"
+    },
+    {
+      "name": "Power Flow Badges",
+      "kind": "chip",
+      "refersTo": "flow-badge-import",
+      "description": "Directional active power flow indicators for Importing (pt >= 0), Exporting (pt < 0), and Low PF (< 0.92) warnings.",
+      "html": "<div class=\"ds-badges\"><span class=\"ds-badge-import\">Importing</span><span class=\"ds-badge-export\">Exporting</span><span class=\"ds-badge-warn\">&lt; 0.92</span></div>",
+      "css": ".ds-badges { display: inline-flex; gap: 8px; font-family: Inter, system-ui, sans-serif; font-size: 12px; font-weight: 600; } .ds-badge-import { padding: 2px 8px; border-radius: 4px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8; } .ds-badge-export { padding: 2px 8px; border-radius: 4px; border: 1px solid #a7f3d0; background: #ecfdf5; color: #047857; } .ds-badge-warn { padding: 2px 8px; border-radius: 4px; border: 1px solid #fcd34d; background: #fffbeb; color: #b45309; }"
+    },
+    {
+      "name": "Operational Ledger Cell",
+      "kind": "card",
+      "refersTo": "ledger-panel",
+      "description": "Flat 1px hairline-bordered telemetry panel with tabular monospace headline measurement and sub-registers.",
+      "html": "<div class=\"ds-ledger\"><div class=\"ds-ledger-head\"><span>Net Active Power</span><span class=\"ds-badge\">Importing</span></div><div class=\"ds-ledger-val\"><span>96.2</span><span class=\"ds-unit\">W</span></div><div class=\"ds-ledger-foot\">Reactive <strong>116.4 VAr</strong> · Apparent <strong>151.0 VA</strong></div></div>",
+      "css": ".ds-ledger { border-radius: 8px; border: 1px solid #d5dce6; background: #ffffff; padding: 20px; color: #0f1722; font-family: Inter, system-ui, sans-serif; max-width: 380px; } .ds-ledger-head { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 600; } .ds-badge { padding: 2px 8px; border-radius: 4px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8; font-size: 12px; } .ds-ledger-val { margin-top: 16px; display: flex; align-items: baseline; gap: 8px; font-family: 'JetBrains Mono', monospace; font-size: 40px; font-weight: 600; letter-spacing: -0.03em; color: #1d4ed8; font-variant-numeric: tabular-nums; } .ds-unit { font-size: 16px; color: #3f4f63; font-weight: 500; } .ds-ledger-foot { margin-top: 18px; padding-top: 12px; border-top: 1px solid #d5dce6; font-size: 12px; color: #5c6d82; } .ds-ledger-foot strong { font-family: 'JetBrains Mono', monospace; color: #0f1722; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Swiss Technical Metrology",
+    "overview": "Trivoltex is an Operate-mode electrical telemetry system designed to read like a precision substation instrument ledger rather than a generic SaaS dashboard. Every surface commits to hairline architectural structure, calm neutral grounds, and unambiguous IEC-inspired electrical coding so facility engineers can assess net power direction, power quality, and three-phase balance in under two seconds.",
+    "keyCharacteristics": [
+      "Hardware-agnostic data-driven density: every KPI, table column, chart series, and diagnostic register group adapts solely to non-nil Reading columns.",
+      "Committed dark slate top navigation rail anchoring both light and dark modes.",
+      "Self-hosted variable Inter and JetBrains Mono with strict tabular-nums lining-nums so real-time PubSub updates never shift horizontally.",
+      "Flat hairline-ruled panels separated by 1px borders rather than drop-shadowed nested cards."
+    ],
+    "rules": [
+      {
+        "name": "The Semantic Color Discipline Rule",
+        "body": "Saturated hues appear only when encoding electrical meaning (phase identity, import/export direction, live status, or < 0.92 power factor warning), never as decorative panel accents.",
+        "section": "colors"
+      },
+      {
+        "name": "The Zero-Jitter Tabular Rule",
+        "body": "Every numeric measurement, chart axis tick, timestamp, and register counter uses font-variant-numeric: tabular-nums lining-nums (.tv-mono / .tv-tabular) so live PubSub ticks never shift horizontal alignment.",
+        "section": "typography"
+      },
+      {
+        "name": "The No-Eyebrow Heading Rule",
+        "body": "Section headings stand on their own weight without uppercase kicker/eyebrow labels stacked above them.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "Operational panels, tables, and disclosure strips never combine borders with heavy drop shadows; elevation shadows appear exclusively on floating overlays (shadow-2xl on the device switcher dialog, shadow-lg on tooltips and flash alerts).",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do drive every visible metric, column, chart line, and diagnostic group exclusively from non-nil Reading fields and numeric thresholds (< 5.0 V inactive phase, < 0.92 low PF, >= 0 import vs < 0 export).",
+      "Do use .tv-mono (JetBrains Mono with tabular-nums) for all numeric telemetry values, register codes, timestamps, and meter references.",
+      "Do theme browser surfaces (::selection, scrollbars, caret-color, :focus-visible) from --tv-* CSS tokens.",
+      "Do keep phx-hook=\"TelemetryChart\" elements paired with phx-update=\"ignore\" and unique DOM IDs."
+    ],
+    "donts": [
+      "Don't branch UI logic on device model names, external references, or assumed hardware profiles.",
+      "Don't introduce DaisyUI component classes (btn, card, table-zebra, alert) or Tailwind @apply rules.",
+      "Don't place uppercase eyebrow/kicker labels above section headings or nest bordered cards inside cards.",
+      "Don't use one-sided colored border bars (border-l-4) on rounded containers; use full borders, subtle tints, or leading phase dots/badges."
+    ]
+  }
+}
