@@ -1,34 +1,41 @@
 defmodule TrivoltexWeb.OverviewLive do
   use TrivoltexWeb, :live_view
 
+  import TrivoltexWeb.TimeRangeComponents
+
   alias Trivoltex.Energy
-  alias Trivoltex.Energy.DailyOverview
   alias Trivoltex.Energy.Reading
   alias Trivoltex.Energy.Telemetry
+  alias Trivoltex.Energy.TimeRange
 
   @default_live_debounce_ms 1_500
+  @default_preset "today"
 
   @impl true
   def mount(_params, _session, socket) do
-    default_tz = DailyOverview.default_timezone()
-    local_today = DailyOverview.local_today(default_tz)
+    default_tz = TimeRange.default_timezone()
+    initial_range = TimeRange.build_preset(@default_preset, default_tz, DateTime.utc_now(), true)
     fleet_total_count = Energy.count_devices("")
 
     socket =
       socket
       |> assign(:page_title, gettext("Daily Overview"))
       |> assign(:timezone, default_tz)
-      |> assign(:local_today, local_today)
-      |> assign(:selected_date, local_today)
-      |> assign(:explicit_date?, false)
-      |> assign(:auto_synced_date?, false)
+      |> assign(:time_range, initial_range)
+      |> assign(:previous_preset, @default_preset)
+      |> assign(:presets, TimeRange.presets())
+      |> assign(:range_picker_open, false)
+      |> assign(:range_form, range_form_for(initial_range))
+      |> assign(:range_error, nil)
       |> assign(:viewing_today?, true)
-      |> assign(:date_form, to_form(%{"date" => Date.to_iso8601(local_today)}, as: :day))
+      |> assign(:is_live?, true)
+      |> assign(:bucket_spec, TimeRange.bucket_spec(initial_range))
+      |> assign(:energy_granularity, TimeRange.energy_granularity(initial_range))
       |> assign(:fleet_total_count, fleet_total_count)
       |> assign(:devices, [])
       |> assign(:last_reading_at, nil)
-      |> assign(:power_chart, empty_power_chart(local_today, default_tz))
-      |> assign(:hourly_chart, empty_hourly_chart(local_today, default_tz))
+      |> assign(:power_chart, empty_power_chart(initial_range))
+      |> assign(:energy_chart, empty_energy_chart(initial_range))
       |> assign(:has_loaded?, false)
       |> assign(:subscribed?, false)
       |> assign(:refresh_timer_ref, nil)
@@ -39,111 +46,143 @@ defmodule TrivoltexWeb.OverviewLive do
   @impl true
   def handle_params(params, _uri, socket) do
     tz = socket.assigns.timezone
-    local_today = DailyOverview.local_today(tz)
-    {selected_date, has_valid_param?} = DailyOverview.parse_date(params["date"], local_today)
 
-    explicit_date? =
-      if socket.assigns.auto_synced_date? do
-        false
+    {time_range, had_canonical_param?} =
+      TimeRange.from_params(params,
+        default_preset: @default_preset,
+        timezone: tz,
+        today_full_day?: true
+      )
+
+    range_changed? = time_range_changed?(socket.assigns.time_range, time_range)
+    should_load? = not socket.assigns.has_loaded? or range_changed?
+
+    next_previous_preset =
+      if time_range.mode == :preset and is_binary(time_range.preset) do
+        time_range.preset
       else
-        has_valid_param?
+        socket.assigns.previous_preset
       end
 
-    needs_url_sync? =
-      connected?(socket) and
-        (not has_valid_param? or params["date"] != Date.to_iso8601(selected_date))
-
-    date_changed? = socket.assigns.selected_date != selected_date
-    should_load? = not socket.assigns.has_loaded? or date_changed?
+    needs_url_sync? = connected?(socket) and not had_canonical_param?
 
     socket =
       socket
-      |> assign(:local_today, local_today)
-      |> assign(:selected_date, selected_date)
-      |> assign(:explicit_date?, explicit_date?)
-      |> assign(:auto_synced_date?, needs_url_sync?)
-      |> assign(:date_form, to_form(%{"date" => Date.to_iso8601(selected_date)}, as: :day))
-      |> assign(:page_title, page_title_for(selected_date))
+      |> assign(:time_range, time_range)
+      |> assign(:previous_preset, next_previous_preset)
+      |> assign(:range_picker_open, false)
+      |> assign(:range_error, nil)
+      |> assign(:range_form, range_form_for(time_range))
+      |> assign(:page_title, page_title_for(time_range))
       |> maybe_load_overview(should_load?)
       |> sync_live_subscription()
-      |> maybe_sync_url(selected_date, needs_url_sync?)
+      |> maybe_sync_url(time_range, needs_url_sync?)
 
     {:noreply, socket}
   end
 
   @impl true
   def handle_event("set_timezone", %{"tz" => raw_tz}, socket) do
-    next_tz = DailyOverview.normalize_timezone(raw_tz)
-    next_local_today = DailyOverview.local_today(next_tz)
+    next_tz = TimeRange.normalize_timezone(raw_tz)
 
-    tz_changed? = next_tz != socket.assigns.timezone
-    today_changed? = next_local_today != socket.assigns.local_today
+    if next_tz != socket.assigns.timezone do
+      next_range = rebuild_range_for_timezone(socket.assigns.time_range, next_tz)
 
-    if tz_changed? or today_changed? do
-      socket =
-        socket
-        |> assign(:timezone, next_tz)
-        |> assign(:local_today, next_local_today)
-
-      # If user opened /overview without an explicit ?date=, snap to their true local today
-      if not socket.assigns.explicit_date? and socket.assigns.selected_date != next_local_today do
-        {:noreply,
-         socket
-         |> assign(:selected_date, next_local_today)
-         |> assign(:date_form, to_form(%{"date" => Date.to_iso8601(next_local_today)}, as: :day))
-         |> push_patch(to: overview_path(next_local_today), replace: true)}
-      else
-        {:noreply,
-         socket
-         |> load_overview()
-         |> sync_live_subscription()}
-      end
+      {:noreply,
+       socket
+       |> assign(:timezone, next_tz)
+       |> assign(:time_range, next_range)
+       |> assign(:range_form, range_form_for(next_range))
+       |> load_overview()
+       |> sync_live_subscription()}
     else
       {:noreply, socket}
     end
   end
 
-  def handle_event("step_date", %{"delta" => raw_delta}, socket) do
-    case Integer.parse(to_string(raw_delta)) do
-      {delta, ""} when delta in [-1, 1] ->
-        candidate = Date.add(socket.assigns.selected_date, delta)
+  def handle_event("select_range_preset", %{"range" => preset}, socket) do
+    next_range = TimeRange.build_preset(preset, socket.assigns.timezone, DateTime.utc_now(), true)
 
-        if delta > 0 and Date.compare(candidate, socket.assigns.local_today) == :gt do
-          {:noreply, socket}
-        else
-          {:noreply, push_patch(socket, to: overview_path(candidate))}
-        end
+    {:noreply,
+     socket
+     |> assign(:range_picker_open, false)
+     |> assign(:range_error, nil)
+     |> push_patch(to: overview_path(next_range))}
+  end
 
-      _ ->
+  def handle_event("select_range", %{"from" => from_str, "to" => to_str}, socket) do
+    case TimeRange.parse_iso_pair(from_str, to_str) do
+      {:ok, from_utc, to_utc} ->
+        custom_range = TimeRange.build_custom(from_utc, to_utc, socket.assigns.timezone)
+        {:noreply, push_patch(socket, to: overview_path(custom_range))}
+
+      :error ->
         {:noreply, socket}
     end
   end
 
-  def handle_event("go_today", _params, socket) do
-    local_today = DailyOverview.local_today(socket.assigns.timezone)
-    {:noreply, push_patch(socket, to: overview_path(local_today))}
+  def handle_event("reset_range", _params, socket) do
+    preset = socket.assigns.previous_preset || @default_preset
+    next_range = TimeRange.build_preset(preset, socket.assigns.timezone, DateTime.utc_now(), true)
+
+    {:noreply,
+     socket
+     |> assign(:range_picker_open, false)
+     |> assign(:range_error, nil)
+     |> push_patch(to: overview_path(next_range))}
   end
 
-  def handle_event("pick_date", %{"day" => %{"date" => date_str}}, socket) do
-    case Date.from_iso8601(String.trim(date_str)) do
-      {:ok, date} ->
-        clamped =
-          if Date.compare(date, socket.assigns.local_today) == :gt do
-            socket.assigns.local_today
-          else
-            date
-          end
+  def handle_event("toggle_range_picker", _params, socket) do
+    next_open = not socket.assigns.range_picker_open
 
-        {:noreply, push_patch(socket, to: overview_path(clamped))}
+    socket =
+      if next_open do
+        socket
+        |> assign(:range_error, nil)
+        |> assign(:range_form, range_form_for(socket.assigns.time_range))
+        |> assign(:range_picker_open, true)
+      else
+        socket
+        |> assign(:range_picker_open, false)
+        |> assign(:range_error, nil)
+      end
 
-      _ ->
-        {:noreply, socket}
+    {:noreply, socket}
+  end
+
+  def handle_event("close_range_picker", _params, socket) do
+    {:noreply,
+     socket
+     |> assign(:range_picker_open, false)
+     |> assign(:range_error, nil)}
+  end
+
+  def handle_event("apply_custom_range", %{"range" => params}, socket) do
+    from_str = Map.get(params, "from", "")
+    to_str = Map.get(params, "to", "")
+
+    case TimeRange.parse_local_range(from_str, to_str, socket.assigns.timezone) do
+      {:ok, from_utc, to_utc} ->
+        custom_range = TimeRange.build_custom(from_utc, to_utc, socket.assigns.timezone)
+
+        {:noreply,
+         socket
+         |> assign(:range_picker_open, false)
+         |> assign(:range_error, nil)
+         |> push_patch(to: overview_path(custom_range))}
+
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> assign(:range_form, to_form(%{"from" => from_str, "to" => to_str}, as: :range))
+         |> assign(:range_error, translate_range_error(reason))
+         |> assign(:range_picker_open, true)}
     end
   end
 
   @impl true
   def handle_info({:new_reading, %Reading{}}, socket) do
-    if socket.assigns.viewing_today? do
+    if socket.assigns.is_live? do
       {:noreply, schedule_debounced_refresh(socket)}
     else
       {:noreply, socket}
@@ -153,8 +192,13 @@ defmodule TrivoltexWeb.OverviewLive do
   def handle_info(:flush_live_refresh, socket) do
     socket = assign(socket, :refresh_timer_ref, nil)
 
-    if socket.assigns.viewing_today? do
-      {:noreply, load_overview(socket)}
+    if socket.assigns.is_live? do
+      fresh_range = refresh_live_range(socket.assigns.time_range)
+
+      {:noreply,
+       socket
+       |> assign(:time_range, fresh_range)
+       |> load_overview()}
     else
       {:noreply, socket}
     end
@@ -164,27 +208,28 @@ defmodule TrivoltexWeb.OverviewLive do
   defp maybe_load_overview(socket, true), do: load_overview(socket)
 
   defp load_overview(socket) do
-    overview =
-      Energy.daily_overview(socket.assigns.selected_date, timezone: socket.assigns.timezone)
-
+    overview = Energy.range_overview(socket.assigns.time_range)
     fleet_total_count = Energy.count_devices("")
 
     socket =
       socket
       |> assign(:timezone, overview.timezone)
-      |> assign(:local_today, overview.local_today)
       |> assign(:viewing_today?, overview.viewing_today?)
+      |> assign(:is_live?, overview.is_live?)
+      |> assign(:bucket_spec, overview.bucket_spec)
+      |> assign(:energy_granularity, overview.energy_granularity)
       |> assign(:fleet_total_count, fleet_total_count)
       |> assign(:devices, overview.devices)
       |> assign(:last_reading_at, overview.last_reading_at)
       |> assign(:power_chart, overview.power_chart)
-      |> assign(:hourly_chart, overview.hourly_chart)
+      |> assign(:energy_chart, overview.energy_chart)
       |> assign(:has_loaded?, true)
 
     if connected?(socket) do
       push_event(socket, "overview:update", %{
         power_chart: overview.power_chart,
-        hourly_chart: overview.hourly_chart
+        energy_chart: overview.energy_chart,
+        hourly_chart: overview.energy_chart
       })
     else
       socket
@@ -196,11 +241,11 @@ defmodule TrivoltexWeb.OverviewLive do
       not connected?(socket) ->
         socket
 
-      socket.assigns.viewing_today? and not socket.assigns.subscribed? ->
+      socket.assigns.is_live? and not socket.assigns.subscribed? ->
         :ok = Energy.subscribe_readings()
         assign(socket, :subscribed?, true)
 
-      not socket.assigns.viewing_today? and socket.assigns.subscribed? ->
+      not socket.assigns.is_live? and socket.assigns.subscribed? ->
         :ok = Energy.unsubscribe_readings()
 
         socket
@@ -214,7 +259,6 @@ defmodule TrivoltexWeb.OverviewLive do
 
   defp schedule_debounced_refresh(%{assigns: %{refresh_timer_ref: ref}} = socket)
        when is_reference(ref) do
-    # Burst coalescing: a refresh is already pending
     socket
   end
 
@@ -232,36 +276,95 @@ defmodule TrivoltexWeb.OverviewLive do
 
   defp cancel_refresh_timer(socket), do: socket
 
-  defp maybe_sync_url(socket, date, true) do
-    push_patch(socket, to: overview_path(date), replace: true)
+  defp maybe_sync_url(socket, time_range, true) do
+    push_patch(socket, to: overview_path(time_range), replace: true)
   end
 
-  defp maybe_sync_url(socket, _date, false), do: socket
+  defp maybe_sync_url(socket, _time_range, false), do: socket
 
-  defp overview_path(%Date{} = date) do
-    ~p"/?#{[date: Date.to_iso8601(date)]}"
+  defp overview_path(%TimeRange{} = time_range) do
+    ~p"/?#{TimeRange.to_query_params(time_range)}"
   end
 
-  defp page_title_for(%Date{} = date) do
+  defp time_range_changed?(%TimeRange{mode: :preset} = prev, %TimeRange{mode: :preset} = next) do
+    prev.preset != next.preset or prev.timezone != next.timezone
+  end
+
+  defp time_range_changed?(%TimeRange{} = prev, %TimeRange{} = next) do
+    prev.mode != next.mode or
+      prev.preset != next.preset or
+      prev.date != next.date or
+      prev.from_utc != next.from_utc or
+      prev.to_utc != next.to_utc or
+      prev.timezone != next.timezone
+  end
+
+  defp rebuild_range_for_timezone(%TimeRange{mode: :preset, preset: preset}, tz) do
+    TimeRange.build_preset(preset, tz, DateTime.utc_now(), true)
+  end
+
+  defp rebuild_range_for_timezone(%TimeRange{mode: :date, date: date}, tz) do
+    TimeRange.build_date(date, tz, DateTime.utc_now(), true)
+  end
+
+  defp rebuild_range_for_timezone(%TimeRange{mode: :custom, from_utc: f, to_utc: t}, tz) do
+    TimeRange.build_custom(f, t, tz)
+  end
+
+  defp refresh_live_range(%TimeRange{mode: :preset, preset: preset, timezone: tz}) do
+    TimeRange.build_preset(preset, tz, DateTime.utc_now(), true)
+  end
+
+  defp refresh_live_range(%TimeRange{mode: :date, date: date, timezone: tz}) do
+    TimeRange.build_date(date, tz, DateTime.utc_now(), true)
+  end
+
+  defp refresh_live_range(range), do: range
+
+  defp range_form_for(%TimeRange{} = tr) do
+    to_form(%{"from" => tr.local_from_str, "to" => tr.local_to_str}, as: :range)
+  end
+
+  defp page_title_for(%TimeRange{mode: :date, date: %Date{} = date}) do
     gettext("%{date} · Daily Overview", date: Date.to_iso8601(date))
   end
 
-  defp empty_power_chart(date, timezone) do
+  defp page_title_for(%TimeRange{pinned?: true, range_label: label}) do
+    gettext("%{range} · Overview", range: label)
+  end
+
+  defp page_title_for(%TimeRange{preset: "today"}) do
+    gettext("Daily Overview")
+  end
+
+  defp page_title_for(%TimeRange{preset: preset}) do
+    gettext("%{preset} · Overview", preset: translate_preset_label(preset))
+  end
+
+  defp empty_power_chart(%TimeRange{} = tr) do
+    spec = TimeRange.bucket_spec(tr)
+
     %{
-      date: Date.to_iso8601(date),
-      timezone: timezone,
-      viewing_today: true,
-      bucket_minutes: DailyOverview.bucket_minutes(),
-      bucket_count: DailyOverview.buckets_per_day(),
+      from_ms: DateTime.to_unix(tr.from_utc, :millisecond),
+      to_ms: DateTime.to_unix(tr.to_utc, :millisecond),
+      timezone: tr.timezone,
+      is_live: not tr.pinned?,
+      viewing_today: tr.preset == "today" and not tr.pinned?,
+      bucket_mode: Atom.to_string(spec.mode),
+      bucket_seconds: spec.bucket_seconds,
+      bucket_label: spec.label,
       series: []
     }
   end
 
-  defp empty_hourly_chart(date, timezone) do
+  defp empty_energy_chart(%TimeRange{} = tr) do
     %{
-      date: Date.to_iso8601(date),
-      timezone: timezone,
-      viewing_today: true,
+      from_ms: DateTime.to_unix(tr.from_utc, :millisecond),
+      to_ms: DateTime.to_unix(tr.to_utc, :millisecond),
+      timezone: tr.timezone,
+      is_live: not tr.pinned?,
+      granularity: Atom.to_string(TimeRange.energy_granularity(tr)),
+      slots: [],
       series: []
     }
   end
@@ -284,111 +387,29 @@ defmodule TrivoltexWeb.OverviewLive do
     end
   end
 
-  defp can_step_next?(selected_date, local_today) do
-    Date.compare(selected_date, local_today) == :lt
-  end
-
   @impl true
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} active_nav={:overview} wide={true}>
       <div class="space-y-5">
-        <%!-- Compact Sticky Date & Live Control Bar --%>
+        <%!-- Sticky Unified Time Range & Live Status Control Bar --%>
         <section
           id="overview-control-bar"
-          phx-hook="OverviewTimezone"
-          data-timezone={@timezone}
-          data-date={Date.to_iso8601(@selected_date)}
-          data-explicit-date={to_string(@explicit_date?)}
-          aria-label={gettext("Date navigation and overview status")}
+          aria-label={gettext("Time range navigation and overview status")}
           class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--tv-border)] bg-[var(--tv-surface)] px-4 py-3 md:sticky md:top-16 md:z-30"
         >
           <div class="flex min-w-0 flex-wrap items-center gap-2.5 sm:gap-3">
-            <%!-- Day Stepper + Native Date Picker --%>
-            <div
-              id="date-stepper"
-              role="group"
-              aria-label={gettext("Select day")}
-              class="inline-flex items-center rounded-md border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] p-0.5"
-            >
-              <button
-                type="button"
-                id="date-prev-btn"
-                phx-click="step_date"
-                phx-value-delta="-1"
-                aria-label={gettext("Previous day")}
-                title={gettext("Previous day")}
-                class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[4px] text-[var(--tv-ink-secondary)] transition-colors duration-150 hover:bg-[var(--tv-surface)] hover:text-[var(--tv-ink)]"
-              >
-                <.icon name="hero-chevron-left-micro" class="size-4" />
-              </button>
-
-              <.form
-                for={@date_form}
-                id="overview-date-form"
-                phx-change="pick_date"
-                onsubmit="return false"
-                class="flex items-center"
-              >
-                <input
-                  type="date"
-                  id="overview-date-input"
-                  name={@date_form[:date].name}
-                  value={@date_form[:date].value}
-                  max={Date.to_iso8601(@local_today)}
-                  aria-label={gettext("Selected date")}
-                  class="tv-mono h-8 cursor-pointer rounded-[4px] border-0 bg-[var(--tv-surface)] px-2.5 text-xs font-semibold text-[var(--tv-ink)] focus:outline-none sm:text-[13px]"
-                />
-              </.form>
-
-              <% next_enabled? = can_step_next?(@selected_date, @local_today) %>
-              <button
-                type="button"
-                id="date-next-btn"
-                phx-click="step_date"
-                phx-value-delta="1"
-                disabled={not next_enabled?}
-                aria-label={gettext("Next day")}
-                title={
-                  if(next_enabled?,
-                    do: gettext("Next day"),
-                    else: gettext("Already on today")
-                  )
-                }
-                class={[
-                  "inline-flex h-8 w-8 items-center justify-center rounded-[4px] transition-colors duration-150",
-                  if(next_enabled?,
-                    do:
-                      "cursor-pointer text-[var(--tv-ink-secondary)] hover:bg-[var(--tv-surface)] hover:text-[var(--tv-ink)]",
-                    else: "cursor-not-allowed text-[var(--tv-ink-muted)]/45"
-                  )
-                ]}
-              >
-                <.icon name="hero-chevron-right-micro" class="size-4" />
-              </button>
-            </div>
-
-            <%!-- Quick Today Button --%>
-            <button
-              type="button"
-              id="date-today-btn"
-              phx-click="go_today"
-              disabled={@viewing_today?}
-              class={[
-                "inline-flex h-9 items-center rounded-md border px-3 text-xs font-semibold transition-colors duration-150",
-                if(@viewing_today?,
-                  do:
-                    "cursor-default border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] text-[var(--tv-ink-muted)]",
-                  else:
-                    "cursor-pointer border-[var(--tv-accent)] bg-[var(--tv-accent-soft)] text-[var(--tv-accent-ink)] hover:brightness-95"
-                )
-              ]}
-            >
-              {gettext("Today")}
-            </button>
+            <.time_range_bar
+              id="overview-time-range"
+              time_range={@time_range}
+              presets={@presets}
+              picker_open={@range_picker_open}
+              range_form={@range_form}
+              range_error={@range_error}
+            />
 
             <%!-- Active Meter Count & Timezone Context --%>
-            <div class="hidden items-center gap-2 text-xs text-[var(--tv-ink-muted)] lg:flex">
+            <div class="hidden items-center gap-2 text-xs text-[var(--tv-ink-muted)] xl:flex">
               <span
                 id="overview-active-meters-count"
                 class="tv-tabular font-medium text-[var(--tv-ink-secondary)]"
@@ -407,12 +428,12 @@ defmodule TrivoltexWeb.OverviewLive do
             </div>
           </div>
 
-          <%!-- Right Side: Live / Historical Status & Last Reading Timestamp --%>
+          <%!-- Right Side: Live / Pinned Status & Last Reading Timestamp --%>
           <div
             id="overview-live-status"
             class="flex flex-wrap items-center gap-2.5 text-xs sm:border-l sm:border-[var(--tv-border)] sm:pl-3"
           >
-            <%= if @viewing_today? do %>
+            <%= if @is_live? do %>
               <span
                 id="overview-live-badge"
                 class={[
@@ -446,7 +467,7 @@ defmodule TrivoltexWeb.OverviewLive do
                 </time>
               <% else %>
                 <span id="overview-last-reading" class="tv-mono text-[var(--tv-ink-muted)]">
-                  {gettext("Awaiting readings today")}
+                  {gettext("Awaiting readings")}
                 </span>
               <% end %>
             <% else %>
@@ -468,17 +489,13 @@ defmodule TrivoltexWeb.OverviewLive do
           <% @fleet_total_count == 0 -> %>
             <.empty_fleet_state />
           <% @devices == [] -> %>
-            <.empty_day_state
-              selected_date={@selected_date}
-              viewing_today?={@viewing_today?}
-              timezone={@timezone}
-            />
+            <.empty_range_state time_range={@time_range} is_live?={@is_live?} />
           <% true -> %>
-            <h1 class="sr-only">{gettext("Daily Overview")}</h1>
-            <%!-- Daily Summary Strip (Per-Meter Wiring-Agnostic Cards) --%>
+            <h1 class="sr-only">{gettext("Energy Overview")}</h1>
+            <%!-- Energy Summary Strip (Per-Meter Wiring-Agnostic Cards) --%>
             <section
               id="daily-summary-strip"
-              aria-label={gettext("Daily energy summary by meter")}
+              aria-label={gettext("Energy summary by meter")}
               class={summary_grid_classes(@devices)}
             >
               <%= for dev <- @devices do %>
@@ -650,23 +667,26 @@ defmodule TrivoltexWeb.OverviewLive do
               <% end %>
             </section>
 
-            <%!-- Primary Chart: Daily Power Distribution Curve (00:00 – 23:59) --%>
+            <%!-- Primary Chart: Power Distribution Curve with Adaptive Bucketing --%>
             <section
               id="daily-power-panel"
-              aria-label={gettext("Daily power distribution curve")}
+              aria-label={gettext("Power distribution curve")}
               class="rounded-lg border border-[var(--tv-border)] bg-[var(--tv-surface)] p-4 sm:p-5"
             >
               <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-2">
                   <h2 class="text-sm font-semibold text-[var(--tv-ink)]">
-                    {gettext("Daily Power Distribution")}
+                    {gettext("Power Distribution")}
                   </h2>
-                  <span class="tv-mono rounded border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-1.5 py-0.5 text-[11px] text-[var(--tv-ink-secondary)]">
-                    {gettext("5-min avg")}
+                  <span
+                    id="overview-power-bucket-badge"
+                    class="tv-mono rounded border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-1.5 py-0.5 text-[11px] text-[var(--tv-ink-secondary)]"
+                  >
+                    {translate_bucket_label(@bucket_spec.label)}
                   </span>
                 </div>
                 <div class="flex items-center gap-2 text-xs text-[var(--tv-ink-muted)]">
-                  <span class="tv-mono">00:00 – 23:59</span>
+                  <span class="tv-mono">{@time_range.range_label}</span>
                   <span aria-hidden="true">·</span>
                   <span class="tv-mono">W / kW</span>
                 </div>
@@ -681,23 +701,37 @@ defmodule TrivoltexWeb.OverviewLive do
               />
             </section>
 
-            <%!-- Secondary Chart: Hourly Energy Distribution (kWh Grouped Bars) --%>
+            <%!-- Secondary Chart: Hourly / Daily Energy Distribution (kWh Grouped Bars) --%>
             <section
               id="hourly-energy-panel"
-              aria-label={gettext("Hourly energy distribution")}
+              aria-label={gettext("Energy delta distribution")}
               class="rounded-lg border border-[var(--tv-border)] bg-[var(--tv-surface)] p-4 sm:p-5"
             >
               <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-2">
                   <h2 class="text-sm font-semibold text-[var(--tv-ink)]">
-                    {gettext("Hourly Energy Distribution")}
+                    {if(@energy_granularity == :daily,
+                      do: gettext("Daily Energy Distribution"),
+                      else: gettext("Hourly Energy Distribution")
+                    )}
                   </h2>
-                  <span class="tv-mono rounded border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-1.5 py-0.5 text-[11px] text-[var(--tv-ink-secondary)]">
-                    {gettext("Per-meter deltas")}
+                  <span
+                    id="overview-energy-granularity-badge"
+                    class="tv-mono rounded border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-1.5 py-0.5 text-[11px] text-[var(--tv-ink-secondary)]"
+                  >
+                    {if(@energy_granularity == :daily,
+                      do: gettext("Daily deltas"),
+                      else: gettext("Hourly deltas")
+                    )}
                   </span>
                 </div>
                 <div class="flex items-center gap-2 text-xs text-[var(--tv-ink-muted)]">
-                  <span class="tv-mono">00 – 23</span>
+                  <span class="tv-mono">
+                    {if(@energy_granularity == :daily,
+                      do: gettext("Per day"),
+                      else: gettext("Per hour")
+                    )}
+                  </span>
                   <span aria-hidden="true">·</span>
                   <span class="tv-mono">kWh</span>
                 </div>
@@ -707,7 +741,7 @@ defmodule TrivoltexWeb.OverviewLive do
                 id="hourly-energy-chart"
                 phx-hook="HourlyEnergyChart"
                 phx-update="ignore"
-                data-initial-payload={Jason.encode!(@hourly_chart)}
+                data-initial-payload={Jason.encode!(@energy_chart)}
                 data-i18n={Jason.encode!(overview_chart_i18n())}
               />
             </section>
@@ -770,7 +804,7 @@ defmodule TrivoltexWeb.OverviewLive do
     """
   end
 
-  defp empty_day_state(assigns) do
+  defp empty_range_state(assigns) do
     ~H"""
     <section
       id="overview-empty-day"
@@ -781,40 +815,43 @@ defmodule TrivoltexWeb.OverviewLive do
           <.icon name="hero-chart-bar-square" class="size-5" />
         </div>
         <h1 class="mt-4 text-base font-semibold text-[var(--tv-ink)]">
-          {gettext("No readings recorded for %{date}", date: Date.to_iso8601(@selected_date))}
+          {gettext("No readings recorded in this time range")}
         </h1>
         <p class="mt-1.5 text-sm text-[var(--tv-ink-secondary)]">
-          <%= if @viewing_today? do %>
+          <%= if @is_live? do %>
             {gettext(
-              "Subscribed to live meter readings (%{tz}). Daily summary cards, power curves, and hourly energy bars will appear automatically as meters report.",
-              tz: @timezone
+              "Subscribed to live meter readings (%{range}, %{tz}). Summary cards, power curves, and energy delta bars will appear automatically as meters report.",
+              range: @time_range.range_label,
+              tz: @time_range.timezone
             )}
           <% else %>
             {gettext(
-              "No meters pushed telemetry during this local day (%{tz}). Step to another date or return to today.",
-              tz: @timezone
+              "No meters pushed telemetry during %{range} (%{tz}). Select another preset or return to live.",
+              range: @time_range.range_label,
+              tz: @time_range.timezone
             )}
           <% end %>
         </p>
         <div class="mt-5 flex flex-wrap items-center justify-center gap-2.5">
           <button
-            :if={not @viewing_today?}
+            :if={@time_range.pinned?}
             type="button"
             id="empty-day-today-btn"
-            phx-click="go_today"
+            phx-click="reset_range"
             class="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[var(--tv-accent)] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--tv-accent-hover)]"
           >
-            {gettext("Jump to Today")}
+            <.icon name="hero-arrow-uturn-left-micro" class="size-3.5" />
+            <span>{gettext("Back to Live")}</span>
           </button>
           <button
+            :if={@time_range.preset != "7d"}
             type="button"
-            id="empty-day-prev-btn"
-            phx-click="step_date"
-            phx-value-delta="-1"
+            id="empty-day-7d-btn"
+            phx-click="select_range_preset"
+            phx-value-range="7d"
             class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-3.5 py-2 text-xs font-semibold text-[var(--tv-ink)] transition-colors hover:bg-[var(--tv-surface-hover)]"
           >
-            <.icon name="hero-chevron-left-micro" class="size-3.5" />
-            <span>{gettext("Previous day")}</span>
+            <span>{gettext("Expand to 7d")}</span>
           </button>
         </div>
       </div>
@@ -824,8 +861,8 @@ defmodule TrivoltexWeb.OverviewLive do
 
   defp overview_chart_i18n do
     %{
-      ariaPower: gettext("Daily 24-hour active power distribution curve across all meters"),
-      ariaHourly: gettext("Hourly energy distribution grouped bar chart in kilowatt-hours"),
+      ariaPower: gettext("Active power distribution curve across all meters"),
+      ariaHourly: gettext("Energy distribution grouped bar chart in kilowatt-hours"),
       exported: gettext("Exported"),
       imported: gettext("Imported"),
       gridExport: gettext("Grid Export"),
@@ -834,10 +871,14 @@ defmodule TrivoltexWeb.OverviewLive do
       importTag: gettext("Import"),
       bidirBadge: gettext("Grid"),
       nowLabel: gettext("NOW"),
-      emptyNoPower: gettext("No active power samples recorded for this day"),
-      emptyNoEnergy: gettext("No energy counter deltas recorded for this day"),
-      allHidden: gettext("All series hidden — click a legend item to display"),
-      activeBuckets: gettext("%{count} active 5m buckets", count: "__COUNT__")
+      emptyNoPower: gettext("No active power samples recorded in this range"),
+      emptyNoEnergy: gettext("No energy counter deltas recorded in this range"),
+      allHidden: gettext("All series hidden — click a legend item or All to display"),
+      allPill: gettext("All"),
+      showAllSeries: gettext("Show all series"),
+      clickToIsolate: gettext("Click to isolate"),
+      clickToToggle: gettext("Click to toggle"),
+      activeSamples: gettext("%{count} samples", count: "__COUNT__")
     }
   end
 end
