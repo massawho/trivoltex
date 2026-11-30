@@ -1,16 +1,19 @@
-# ── Elixir dependencies ────────────────────────────────────────────────────────
-# Keyed on mix.exs/mix.lock and compile-time config only, so source-only commits
-# reuse these layers instead of recompiling dependencies. Every downstream
-# Elixir stage derives from this one.
-FROM elixir:1.20-otp-29-slim AS deps
+# ── Base Elixir toolchain ──────────────────────────────────────────────────────
+FROM elixir:1.20-otp-29-slim AS base
 
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    inotify-tools git curl make gcc \
-    unzip ca-certificates && \
+    git curl make gcc unzip ca-certificates && \
     mix local.hex 2.6.0 --force && \
     mix local.rebar --force && \
+    rm -rf /var/lib/apt/lists/*
+
+# ── Dev tooling ────────────────────────────────────────────────────────────────
+FROM base AS dev
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    inotify-tools && \
     rm -rf /var/lib/apt/lists/*
 
 COPY mix.exs mix.lock ./
@@ -22,10 +25,6 @@ COPY config/config.exs config/dev.exs config/test.exs config/prod.exs config/
 
 RUN mix deps.compile
 RUN MIX_ENV=test mix deps.compile
-RUN MIX_ENV=prod mix deps.compile
-
-# ── Dev tooling ────────────────────────────────────────────────────────────────
-FROM deps AS dev
 
 ARG UID=1000
 ARG GID=1000
@@ -70,9 +69,18 @@ COPY . .
 RUN mix compile && mix assets.deploy
 
 # ── Mix release ────────────────────────────────────────────────────────────────
-FROM deps AS release
+# Keyed on mix.exs/mix.lock and compile-time prod config only so source-only
+# commits reuse dependency layers and dev/test deps (like lazy_html) are never
+# fetched or compiled in release builds.
+FROM base AS release
 
 ENV MIX_ENV=prod
+
+COPY mix.exs mix.lock ./
+RUN HEX_HTTP_CONCURRENCY=1 HEX_HTTP_TIMEOUT=120 mix deps.get --only prod
+
+COPY config/config.exs config/prod.exs config/
+RUN mix deps.compile
 
 COPY . .
 COPY --from=assets /app/priv/static priv/static
