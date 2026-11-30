@@ -88,18 +88,28 @@ defmodule Trivoltex.Energy.Telemetry do
   def energy_summary(%Reading{ept_g: ept_g, ept_c: ept_c, ept: ept}) do
     cond do
       not is_nil(ept_g) or not is_nil(ept_c) ->
-        net =
-          if is_number(ept_c) and is_number(ept_g) do
-            ept_c - ept_g
-          else
-            nil
+        {net_direction, net_magnitude, net_basis} =
+          cond do
+            not (is_number(ept_c) and is_number(ept_g)) ->
+              {:unavailable, nil, nil}
+
+            ept_g > ept_c ->
+              {:export, ept_g - ept_c, "Gen − Con"}
+
+            ept_c > ept_g ->
+              {:import, ept_c - ept_g, "Con − Gen"}
+
+            true ->
+              {:balanced, 0.0, "Gen = Con"}
           end
 
         %{
           mode: :bidirectional,
           consumed: ept_c,
           generated: ept_g,
-          net: net
+          net_direction: net_direction,
+          net_magnitude: net_magnitude,
+          net_basis: net_basis
         }
 
       not is_nil(ept) ->
@@ -325,16 +335,27 @@ defmodule Trivoltex.Energy.Telemetry do
   end
 
   @doc """
-  Formats reactive power in VAr or kVAr.
+  Formats reactive power in VAr or kVAr with explicit `+` / `-` sign so
+  inductive (lagging, `+`) and capacitive (leading, `-`) loads are distinct.
   """
   def format_reactive_power(nil), do: {"—", "VAr"}
 
   def format_reactive_power(val) when is_number(val) do
-    if abs(val) >= 1000.0 do
-      {format_number(val / 1000.0, 2), "kVAr"}
-    else
-      {format_number(val, 1), "VAr"}
-    end
+    {magnitude, unit} =
+      if abs(val) >= 1000.0 do
+        {format_number(abs(val) / 1000.0, 2), "kVAr"}
+      else
+        {format_number(abs(val), 1), "VAr"}
+      end
+
+    signed =
+      cond do
+        val > 0 -> "+#{magnitude}"
+        val < 0 -> "-#{magnitude}"
+        true -> magnitude
+      end
+
+    {signed, unit}
   end
 
   @doc """

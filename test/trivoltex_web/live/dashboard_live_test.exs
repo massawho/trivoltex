@@ -56,6 +56,9 @@ defmodule TrivoltexWeb.DashboardLiveTest do
       assert has_element?(view, "#metric-pt-value", "-1.85")
       assert has_element?(view, "#metric-ept-c")
       assert has_element?(view, "#metric-ept-g")
+      assert has_element?(view, "#metric-energy-net", "Net Export")
+      assert has_element?(view, "#metric-energy-net", "Gen − Con")
+      assert has_element?(view, "#metric-energy-net", "210.50 kWh")
       refute has_element?(view, "#metric-ept-total")
       assert has_element?(view, "#pft-warning-badge")
 
@@ -64,8 +67,10 @@ defmodule TrivoltexWeb.DashboardLiveTest do
       refute has_element?(view, "#metric-st")
       refute has_element?(view, "#metric-itrms")
 
-      # Active vs inactive phase handling
+      # Active vs inactive phase handling + system Total row
       assert has_element?(view, "#phase-row-a")
+      assert has_element?(view, "#phase-row-total")
+      assert has_element?(view, "#phase-row-total", "100%")
       refute has_element?(view, "#phase-row-b")
       refute has_element?(view, "#phase-row-c")
       assert has_element?(view, "#inactive-phases-bar")
@@ -93,6 +98,9 @@ defmodule TrivoltexWeb.DashboardLiveTest do
           pa: 1400.0,
           pb: 1420.0,
           pc: 1380.0,
+          qa: 210.0,
+          qb: 220.0,
+          qc: 210.0,
           uarms: 220.1,
           ubrms: 220.8,
           ucrms: 219.9,
@@ -116,6 +124,7 @@ defmodule TrivoltexWeb.DashboardLiveTest do
       {:ok, view, _html} = live(conn, ~p"/?device_id=#{device.id}")
 
       assert has_element?(view, "#power-direction-badge", "Importing")
+      assert has_element?(view, "#metric-qt", "+640.0 VAr")
       assert has_element?(view, "#metric-ept-total")
       refute has_element?(view, "#metric-ept-c")
       refute has_element?(view, "#pft-warning-badge")
@@ -123,10 +132,15 @@ defmodule TrivoltexWeb.DashboardLiveTest do
       assert has_element?(view, "#metric-st")
       assert has_element?(view, "#metric-itrms")
 
-      # All 3 phases active -> no inactive bar
+      # All 3 phases active -> no inactive bar, system Total row matches totals
       assert has_element?(view, "#phase-row-a")
       assert has_element?(view, "#phase-row-b")
       assert has_element?(view, "#phase-row-c")
+      assert has_element?(view, "#phase-row-total", "19.20 A")
+      assert has_element?(view, "#phase-row-total", "4.20 kW")
+      assert has_element?(view, "#phase-row-total", "+640.0 VAr")
+      assert has_element?(view, "#phase-row-total", "0.980")
+      assert has_element?(view, "#phase-row-total", "100%")
       refute has_element?(view, "#inactive-phases-bar")
 
       # Secondary registers collapsed by default, only populated groups shown when opened

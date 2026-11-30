@@ -506,7 +506,10 @@ defmodule TrivoltexWeb.DashboardLive do
               <%!-- Net Active Power (pt) --%>
               <div id="net-power-panel" class="flex flex-col justify-between p-5 lg:col-span-5">
                 <div class="flex items-center justify-between gap-3">
-                  <h1 class="text-sm font-semibold text-[var(--tv-ink)]">Net Active Power</h1>
+                  <h1 class="flex items-baseline gap-1.5 text-sm font-semibold text-[var(--tv-ink)]">
+                    <span>Net Active Power</span>
+                    <span class="tv-mono text-[10px] font-normal text-[var(--tv-ink-muted)]">pt</span>
+                  </h1>
                   <.power_direction_badge direction={@power_direction} />
                 </div>
 
@@ -528,7 +531,6 @@ defmodule TrivoltexWeb.DashboardLive do
                   <span class="tv-mono text-base font-medium text-[var(--tv-ink-secondary)]">
                     {pt_unit}
                   </span>
-                  <span class="tv-mono ml-auto text-xs text-[var(--tv-ink-muted)]">pt</span>
                 </div>
 
                 <%!-- Companion Reactive & Apparent Power (shown only when non-nil) --%>
@@ -537,10 +539,10 @@ defmodule TrivoltexWeb.DashboardLive do
                     <% {qt_val, qt_unit} = Telemetry.format_reactive_power(@latest_reading.qt) %>
                     <div id="metric-qt" class="flex items-baseline gap-1.5">
                       <span class="text-[var(--tv-ink-muted)]">Reactive</span>
+                      <span class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">qt</span>
                       <span class="tv-mono font-semibold text-[var(--tv-ink)]">
                         {qt_val} {qt_unit}
                       </span>
-                      <span class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">qt</span>
                     </div>
                   <% end %>
 
@@ -548,10 +550,10 @@ defmodule TrivoltexWeb.DashboardLive do
                     <% {st_val, st_unit} = Telemetry.format_apparent_power(@latest_reading.st) %>
                     <div id="metric-st" class="flex items-baseline gap-1.5">
                       <span class="text-[var(--tv-ink-muted)]">Apparent</span>
+                      <span class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">st</span>
                       <span class="tv-mono font-semibold text-[var(--tv-ink)]">
                         {st_val} {st_unit}
                       </span>
-                      <span class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">st</span>
                     </div>
                   <% end %>
 
@@ -580,7 +582,14 @@ defmodule TrivoltexWeb.DashboardLive do
                 </div>
 
                 <%= case @energy_summary do %>
-                  <% %{mode: :bidirectional, consumed: consumed, generated: generated, net: net} -> %>
+                  <% %{
+                    mode: :bidirectional,
+                    consumed: consumed,
+                    generated: generated,
+                    net_direction: net_direction,
+                    net_magnitude: net_magnitude,
+                    net_basis: net_basis
+                  } -> %>
                     <div class="mt-4 grid grid-cols-2 gap-4">
                       <div id="metric-ept-c">
                         <div class="flex items-center gap-1.5 text-xs text-[var(--tv-ink-muted)]">
@@ -615,10 +624,37 @@ defmodule TrivoltexWeb.DashboardLive do
                       </div>
                     </div>
 
-                    <div class="mt-5 flex items-center justify-between border-t border-[var(--tv-border)] pt-3 text-xs">
-                      <span class="text-[var(--tv-ink-muted)]">Net Energy Balance</span>
-                      <span class="tv-mono font-semibold text-[var(--tv-ink)]">
-                        {if(is_number(net), do: "#{Telemetry.format_number(net, 2)} kWh", else: "—")}
+                    <div
+                      id="metric-energy-net"
+                      class="mt-5 flex items-center justify-between gap-2 border-t border-[var(--tv-border)] pt-3 text-xs"
+                    >
+                      <div class="flex items-baseline gap-1.5">
+                        <%= case net_direction do %>
+                          <% :export -> %>
+                            <span class="font-semibold text-[var(--tv-export)]">Net Export</span>
+                          <% :import -> %>
+                            <span class="font-semibold text-[var(--tv-import)]">Net Import</span>
+                          <% :balanced -> %>
+                            <span class="font-medium text-[var(--tv-ink-secondary)]">Net Balanced</span>
+                          <% :unavailable -> %>
+                            <span class="text-[var(--tv-ink-muted)]">Net Energy Balance</span>
+                        <% end %>
+                        <span :if={net_basis} class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">
+                          ({net_basis})
+                        </span>
+                      </div>
+                      <span class={[
+                        "tv-mono font-semibold",
+                        case net_direction do
+                          :export -> "text-[var(--tv-export)]"
+                          :import -> "text-[var(--tv-import)]"
+                          _ -> "text-[var(--tv-ink)]"
+                        end
+                      ]}>
+                        {if(is_number(net_magnitude),
+                          do: "#{Telemetry.format_number(net_magnitude, 2)} kWh",
+                          else: "—"
+                        )}
                       </span>
                     </div>
                   <% %{mode: :total, total: total} -> %>
@@ -937,6 +973,105 @@ defmodule TrivoltexWeb.DashboardLive do
                         </td>
                       </tr>
                     </tbody>
+
+                    <%!-- System Totals Summary Row --%>
+                    <tfoot class="border-t border-[var(--tv-border-strong)] bg-[var(--tv-surface-subtle)]/55">
+                      <tr id="phase-row-total">
+                        <td class="whitespace-nowrap px-3 py-2.5 sm:px-5 sm:py-3">
+                          <div class="flex items-center gap-2 sm:gap-2.5">
+                            <span class="size-2 shrink-0 rounded-full bg-[var(--tv-ink-muted)]/60 sm:size-2.5" />
+                            <span class="font-semibold text-[var(--tv-ink)]">Total</span>
+                            <span class="tv-mono hidden text-xs text-[var(--tv-ink-muted)] sm:inline">
+                              Σ
+                            </span>
+                          </div>
+                        </td>
+
+                        <td class="tv-mono whitespace-nowrap px-2.5 py-2.5 text-right text-[var(--tv-ink-muted)] sm:px-4 sm:py-3">
+                          —
+                        </td>
+
+                        <td class="tv-mono whitespace-nowrap px-2.5 py-2.5 text-right font-semibold text-[var(--tv-ink)] sm:px-4 sm:py-3">
+                          {if(is_nil(@latest_reading.itrms),
+                            do: "—",
+                            else: "#{Telemetry.format_number(@latest_reading.itrms, 2)} A"
+                          )}
+                        </td>
+
+                        <td class="tv-mono whitespace-nowrap px-2.5 py-2.5 text-right font-semibold text-[var(--tv-ink)] sm:px-4 sm:py-3">
+                          <%= if is_nil(@latest_reading.pt) do %>
+                            —
+                          <% else %>
+                            <% {pt_tot_val, pt_tot_unit} = Telemetry.format_power(@latest_reading.pt) %>
+                            <span class={
+                              if(@latest_reading.pt < 0, do: "text-[var(--tv-export)]", else: nil)
+                            }>
+                              {pt_tot_val} {pt_tot_unit}
+                            </span>
+                          <% end %>
+                        </td>
+
+                        <td
+                          :if={@phase_matrix.has_reactive_power?}
+                          class="tv-mono whitespace-nowrap px-2.5 py-2.5 text-right font-semibold text-[var(--tv-ink-secondary)] sm:px-4 sm:py-3"
+                        >
+                          <%= if is_nil(@latest_reading.qt) do %>
+                            —
+                          <% else %>
+                            <% {qt_tot_val, qt_tot_unit} =
+                              Telemetry.format_reactive_power(@latest_reading.qt) %>
+                            {qt_tot_val} {qt_tot_unit}
+                          <% end %>
+                        </td>
+
+                        <td
+                          :if={@phase_matrix.has_apparent_power?}
+                          class="tv-mono whitespace-nowrap px-2.5 py-2.5 text-right font-semibold text-[var(--tv-ink-secondary)] sm:px-4 sm:py-3"
+                        >
+                          <%= if is_nil(@latest_reading.st) do %>
+                            —
+                          <% else %>
+                            <% {st_tot_val, st_tot_unit} =
+                              Telemetry.format_apparent_power(@latest_reading.st) %>
+                            {st_tot_val} {st_tot_unit}
+                          <% end %>
+                        </td>
+
+                        <td
+                          :if={@phase_matrix.has_power_factor?}
+                          class="tv-mono whitespace-nowrap px-2.5 py-2.5 text-right sm:px-4 sm:py-3"
+                        >
+                          <% total_low_pf? = Telemetry.low_power_factor?(@latest_reading.pft) %>
+                          <span class={[
+                            "inline-flex items-center gap-1 font-semibold",
+                            cond do
+                              total_low_pf? ->
+                                "rounded bg-[var(--tv-warn-soft)] px-1.5 py-0.5 text-[var(--tv-warn)]"
+
+                              is_nil(@latest_reading.pft) ->
+                                "text-[var(--tv-ink-muted)]"
+
+                              true ->
+                                "text-[var(--tv-ink)]"
+                            end
+                          ]}>
+                            <.icon
+                              :if={total_low_pf?}
+                              name="hero-exclamation-triangle-micro"
+                              class="size-3.5"
+                            />
+                            {Telemetry.format_number(@latest_reading.pft, 3)}
+                          </span>
+                        </td>
+
+                        <td class="tv-mono whitespace-nowrap px-3 py-2.5 text-right text-xs font-semibold text-[var(--tv-ink-secondary)] sm:px-5 sm:py-3">
+                          {if(Enum.any?(@phase_matrix.active_phases, &is_number(&1.load_share_pct)),
+                            do: "100%",
+                            else: "—"
+                          )}
+                        </td>
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
               <% else %>

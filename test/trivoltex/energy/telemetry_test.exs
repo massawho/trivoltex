@@ -28,15 +28,27 @@ defmodule Trivoltex.Energy.TelemetryTest do
   end
 
   describe "energy_summary/1" do
-    test "prioritizes bidirectional ept_c and ept_g when either is present" do
+    test "prioritizes bidirectional ept_c and ept_g with explicit Net Import direction and formula" do
       reading = %Reading{ept_c: 142.5, ept_g: 42.5, ept: 999.0}
 
       assert Telemetry.energy_summary(reading) == %{
                mode: :bidirectional,
                consumed: 142.5,
                generated: 42.5,
-               net: 100.0
+               net_direction: :import,
+               net_magnitude: 100.0,
+               net_basis: "Con − Gen"
              }
+    end
+
+    test "reports Net Export with positive magnitude when ept_g exceeds ept_c" do
+      reading = %Reading{ept_c: 310.4, ept_g: 3835.55}
+
+      summary = Telemetry.energy_summary(reading)
+      assert summary.mode == :bidirectional
+      assert summary.net_direction == :export
+      assert_in_delta summary.net_magnitude, 3525.15, 0.001
+      assert summary.net_basis == "Gen − Con"
     end
 
     test "falls back to ept when bidirectional fields are nil" do
@@ -118,6 +130,15 @@ defmodule Trivoltex.Energy.TelemetryTest do
       assert Telemetry.format_power(1540.0) == {"1.54", "kW"}
       assert Telemetry.format_power(-2450.0) == {"-2.45", "kW"}
       assert Telemetry.format_power(nil) == {"—", "W"}
+    end
+
+    test "formats reactive power with explicit + / - sign for inductive vs capacitive loads" do
+      assert Telemetry.format_reactive_power(320.4) == {"+320.4", "VAr"}
+      assert Telemetry.format_reactive_power(-185.6) == {"-185.6", "VAr"}
+      assert Telemetry.format_reactive_power(1450.0) == {"+1.45", "kVAr"}
+      assert Telemetry.format_reactive_power(-2300.0) == {"-2.30", "kVAr"}
+      assert Telemetry.format_reactive_power(0.0) == {"0.0", "VAr"}
+      assert Telemetry.format_reactive_power(nil) == {"—", "VAr"}
     end
   end
 end
