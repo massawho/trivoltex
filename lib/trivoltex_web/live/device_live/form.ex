@@ -10,16 +10,18 @@ defmodule TrivoltexWeb.DeviceLive.Form do
     <Layouts.app flash={@flash} active_nav={:devices}>
       <.header>
         {@page_title}
-        <:subtitle>Use this form to manage device records in your database.</:subtitle>
+        <:subtitle>{gettext("Use this form to manage device records in your database.")}</:subtitle>
       </.header>
 
       <.form for={@form} id="device-form" phx-change="validate" phx-submit="save">
-        <.input field={@form[:ref]} type="number" label="Ref" />
-        <.input field={@form[:name]} type="text" label="Name" />
-        <.input field={@form[:description]} type="textarea" label="Description" />
+        <.input field={@form[:ref]} type="number" label={gettext("Ref")} />
+        <.input field={@form[:name]} type="text" label={gettext("Name")} />
+        <.input field={@form[:description]} type="textarea" label={gettext("Description")} />
         <footer>
-          <.button phx-disable-with="Saving..." variant="primary">Save Device</.button>
-          <.button navigate={return_path(@return_to, @device)}>Cancel</.button>
+          <.button phx-disable-with={gettext("Saving...")} variant="primary">
+            {gettext("Save Device")}
+          </.button>
+          <.button navigate={return_path(@return_to, @device)}>{gettext("Cancel")}</.button>
         </footer>
       </.form>
     </Layouts.app>
@@ -41,7 +43,7 @@ defmodule TrivoltexWeb.DeviceLive.Form do
     device = Energy.get_device!(id)
 
     socket
-    |> assign(:page_title, "Edit Device")
+    |> assign(:page_title, gettext("Edit Device"))
     |> assign(:device, device)
     |> assign(:form, to_form(Energy.change_device(device)))
   end
@@ -50,7 +52,7 @@ defmodule TrivoltexWeb.DeviceLive.Form do
     device = %Device{}
 
     socket
-    |> assign(:page_title, "New Device")
+    |> assign(:page_title, gettext("New Device"))
     |> assign(:device, device)
     |> assign(:form, to_form(Energy.change_device(device)))
   end
@@ -70,7 +72,7 @@ defmodule TrivoltexWeb.DeviceLive.Form do
       {:ok, device} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Device updated successfully")
+         |> put_flash(:info, gettext("Device updated successfully"))
          |> push_navigate(to: return_path(socket.assigns.return_to, device))}
 
       {:error, %Ecto.Changeset{} = changeset} ->
@@ -83,7 +85,7 @@ defmodule TrivoltexWeb.DeviceLive.Form do
       {:ok, device} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Device created successfully")
+         |> put_flash(:info, gettext("Device created successfully"))
          |> push_navigate(to: return_path(socket.assigns.return_to, device))}
 
       {:error, %Ecto.Changeset{} = changeset} ->
