@@ -1,13 +1,31 @@
+# ── Elixir dependencies ────────────────────────────────────────────────────────
+# Keyed on mix.exs/mix.lock and compile-time config only, so source-only commits
+# reuse these layers instead of recompiling dependencies. Every downstream
+# Elixir stage derives from this one.
 FROM elixir:1.20-otp-29-slim AS deps
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     inotify-tools git curl make gcc \
     unzip ca-certificates && \
+    mix local.hex 2.6.0 --force && \
+    mix local.rebar --force && \
     rm -rf /var/lib/apt/lists/*
 
-FROM deps as dev
+COPY mix.exs mix.lock ./
+RUN HEX_HTTP_CONCURRENCY=1 HEX_HTTP_TIMEOUT=120 mix deps.get
+
+# Compile-time config only. `config/runtime.exs` is deliberately NOT copied here
+# so runtime-config edits do not invalidate dependency layers below.
+COPY config/config.exs config/dev.exs config/test.exs config/prod.exs config/
+
+RUN mix deps.compile
+RUN MIX_ENV=test mix deps.compile
+RUN MIX_ENV=prod mix deps.compile
+
+# ── Dev tooling ────────────────────────────────────────────────────────────────
+FROM deps AS dev
 
 ARG UID=1000
 ARG GID=1000
@@ -26,37 +44,38 @@ RUN mix local.hex 2.6.0 --force && \
 
 CMD ["mix", "phx.server"]
 
-# MIX RELEASE
+# ── Mix release ────────────────────────────────────────────────────────────────
 FROM deps AS release
 
 ENV MIX_ENV=prod
 
-COPY --from=build /root/.mix /root/.mix
-COPY --from=build /app /app
+COPY . .
 
-WORKDIR /app
+RUN mix compile && mix assets.deploy && mix release
 
-RUN mix compile &&\
-    mix phx.digest &&\
-    mix release
+# ── Prepare release image ──────────────────────────────────────────────────────
+FROM debian:trixie-slim AS app
 
-# PREPARE RELEASE IMAGE
-FROM debian:buster-slim AS app
-
-RUN apt-get update && apt-get install -y openssl &&\
-    apt-get clean autoclean &&\
-    apt-get autoremove --yes &&\
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libstdc++6 openssl libncurses6 locales ca-certificates && \
+    sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen && \
+    locale-gen && \
+    apt-get clean autoclean && \
+    apt-get autoremove --yes && \
     rm -rf /var/lib/{apt,dpkg,cache,log}/
 
 WORKDIR /app
 
 RUN chown 1000:1000 /app
 
+ENV LANG=en_US.UTF-8 \
+    LANGUAGE=en_US:en \
+    LC_ALL=en_US.UTF-8 \
+    HOME=/app \
+    PHX_SERVER=true
+
 USER 1000:1000
 
-COPY --from=release --chown=1000:1000 /app/_build/prod/rel/ebm ./
+COPY --from=release --chown=1000:1000 /app/_build/prod/rel/trivoltex ./
 
-ENV HOME=/app
-
-CMD ["bin/ebm", "start"]
-
+CMD ["bin/server"]
