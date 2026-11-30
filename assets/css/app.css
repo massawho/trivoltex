@@ -13,93 +13,261 @@
    The heroicons installation itself is managed by your mix.exs */
 @plugin "../vendor/heroicons";
 
-/* daisyUI Tailwind Plugin. */
-@plugin "daisyui/packages/bundle/daisyui" {
-  themes: false;
-}
-
-/* daisyUI theme plugin.
-  We ship with two themes, a light one inspired on Phoenix colors and a dark one inspired
-  on Elixir colors. Build your own at: https://daisyui.com/theme-generator/ */
-@plugin "daisyui/packages/bundle/daisyui-theme" {
-  name: "dark";
-  default: false;
-  prefersdark: true;
-  color-scheme: "dark";
-  --color-base-100: oklch(30.33% 0.016 252.42);
-  --color-base-200: oklch(25.26% 0.014 253.1);
-  --color-base-300: oklch(20.15% 0.012 254.09);
-  --color-base-content: oklch(97.807% 0.029 256.847);
-  --color-primary: oklch(58% 0.233 277.117);
-  --color-primary-content: oklch(96% 0.018 272.314);
-  --color-secondary: oklch(58% 0.233 277.117);
-  --color-secondary-content: oklch(96% 0.018 272.314);
-  --color-accent: oklch(60% 0.25 292.717);
-  --color-accent-content: oklch(96% 0.016 293.756);
-  --color-neutral: oklch(37% 0.044 257.287);
-  --color-neutral-content: oklch(98% 0.003 247.858);
-  --color-info: oklch(58% 0.158 241.966);
-  --color-info-content: oklch(97% 0.013 236.62);
-  --color-success: oklch(60% 0.118 184.704);
-  --color-success-content: oklch(98% 0.014 180.72);
-  --color-warning: oklch(66% 0.179 58.318);
-  --color-warning-content: oklch(98% 0.022 95.277);
-  --color-error: oklch(58% 0.253 17.585);
-  --color-error-content: oklch(96% 0.015 12.422);
-  --radius-selector: 0.25rem;
-  --radius-field: 0.25rem;
-  --radius-box: 0.5rem;
-  --size-selector: 0.21875rem;
-  --size-field: 0.21875rem;
-  --border: 1.5px;
-  --depth: 1;
-  --noise: 0;
-}
-
-@plugin "daisyui/packages/bundle/daisyui-theme" {
-  name: "light";
-  default: true;
-  prefersdark: false;
-  color-scheme: "light";
-  --color-base-100: oklch(98% 0 0);
-  --color-base-200: oklch(96% 0.001 286.375);
-  --color-base-300: oklch(92% 0.004 286.32);
-  --color-base-content: oklch(21% 0.006 285.885);
-  --color-primary: oklch(70% 0.213 47.604);
-  --color-primary-content: oklch(98% 0.016 73.684);
-  --color-secondary: oklch(55% 0.027 264.364);
-  --color-secondary-content: oklch(98% 0.002 247.839);
-  --color-accent: oklch(0% 0 0);
-  --color-accent-content: oklch(100% 0 0);
-  --color-neutral: oklch(44% 0.017 285.786);
-  --color-neutral-content: oklch(98% 0 0);
-  --color-info: oklch(62% 0.214 259.815);
-  --color-info-content: oklch(97% 0.014 254.604);
-  --color-success: oklch(70% 0.14 182.503);
-  --color-success-content: oklch(98% 0.014 180.72);
-  --color-warning: oklch(66% 0.179 58.318);
-  --color-warning-content: oklch(98% 0.022 95.277);
-  --color-error: oklch(58% 0.253 17.585);
-  --color-error-content: oklch(96% 0.015 12.422);
-  --radius-selector: 0.25rem;
-  --radius-field: 0.25rem;
-  --radius-box: 0.5rem;
-  --size-selector: 0.21875rem;
-  --size-field: 0.21875rem;
-  --border: 1.5px;
-  --depth: 1;
-  --noise: 0;
-}
-
 /* Add variants based on LiveView classes */
 @custom-variant phx-click-loading (.phx-click-loading&, .phx-click-loading &);
 @custom-variant phx-submit-loading (.phx-submit-loading&, .phx-submit-loading &);
 @custom-variant phx-change-loading (.phx-change-loading&, .phx-change-loading &);
 
-/* Use the data attribute for dark mode  */
+/* Use the data attribute for dark mode */
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 /* Make LiveView wrapper divs transparent for layout */
 [data-phx-session], [data-phx-teleported-src] { display: contents }
 
-/* This file is for your main application CSS */
+/* Self-hosted variable webfonts (zero external CDN dependency) */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+}
+
+/* ==========================================================================
+   Trivoltex Design Tokens — Swiss Technical Metrology
+   Light daylight desk default + deep slate-graphite night console
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces & Hairlines */
+  --tv-canvas: #f3f5f8;
+  --tv-surface: #ffffff;
+  --tv-surface-subtle: #ebeef3;
+  --tv-surface-hover: #e4e9f0;
+  --tv-border: #d5dce6;
+  --tv-border-strong: #b4c0d0;
+
+  /* Committed Top Navigation Rail */
+  --tv-rail-bg: #101824;
+  --tv-rail-border: #202d40;
+  --tv-rail-ink: #f1f5f9;
+  --tv-rail-muted: #93a4bc;
+  --tv-rail-hover: #1b2738;
+
+  /* Typography Ink */
+  --tv-ink: #0f1722;
+  --tv-ink-secondary: #3f4f63;
+  --tv-ink-muted: #5c6d82;
+
+  /* Primary & Flow Semantics */
+  --tv-accent: #1d4ed8;
+  --tv-accent-hover: #1e40af;
+  --tv-accent-soft: #dbeafe;
+  --tv-accent-ink: #1e3a8a;
+
+  --tv-import: #1d4ed8;
+  --tv-import-soft: #eff6ff;
+  --tv-import-border: #bfdbfe;
+
+  --tv-export: #047857;
+  --tv-export-soft: #ecfdf5;
+  --tv-export-border: #a7f3d0;
+
+  /* Status & Thresholds */
+  --tv-ok: #047857;
+  --tv-ok-soft: #ecfdf5;
+  --tv-ok-border: #a7f3d0;
+
+  --tv-warn: #b45309;
+  --tv-warn-soft: #fffbeb;
+  --tv-warn-border: #fcd34d;
+
+  --tv-danger: #be123c;
+  --tv-danger-soft: #fff1f2;
+  --tv-danger-border: #fecdd3;
+
+  /* Three-Phase Electrical Coding (IEC-inspired, high contrast) */
+  --tv-phase-a: #d94e2a;
+  --tv-phase-a-soft: #fef2ee;
+  --tv-phase-b: #b7791f;
+  --tv-phase-b-soft: #fef9eb;
+  --tv-phase-c: #0f766e;
+  --tv-phase-c-soft: #eefbf9;
+
+  /* Chart Canvas Tokens */
+  --tv-chart-grid: rgba(15, 23, 34, 0.08);
+  --tv-chart-zero: rgba(15, 23, 34, 0.28);
+  --tv-chart-axis: #5c6d82;
+  --tv-chart-total: #1d4ed8;
+  --tv-chart-total-fill: rgba(29, 78, 216, 0.10);
+  --tv-chart-export-fill: rgba(4, 120, 87, 0.12);
+  --tv-chart-tooltip-bg: rgba(16, 24, 36, 0.96);
+  --tv-chart-tooltip-ink: #f8fafc;
+  --tv-chart-tooltip-border: #2a394e;
+
+  /* Browser Surfaces */
+  --tv-selection-bg: #bfdbfe;
+  --tv-selection-ink: #0f1722;
+  --tv-focus-ring: #1d4ed8;
+  --tv-scrollbar-track: #ebeef3;
+  --tv-scrollbar-thumb: #b4c0d0;
+
+  /* Typography Stacks */
+  --tv-font-sans: "Inter", "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --tv-font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, monospace;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --tv-canvas: #0b1017;
+  --tv-surface: #121923;
+  --tv-surface-subtle: #182230;
+  --tv-surface-hover: #1f2b3d;
+  --tv-border: #243144;
+  --tv-border-strong: #364761;
+
+  --tv-rail-bg: #080c12;
+  --tv-rail-border: #1d293a;
+  --tv-rail-ink: #f1f5f9;
+  --tv-rail-muted: #8fa3bd;
+  --tv-rail-hover: #141e2c;
+
+  --tv-ink: #eef3f9;
+  --tv-ink-secondary: #a4b5ca;
+  --tv-ink-muted: #7a8fa8;
+
+  --tv-accent: #60a5fa;
+  --tv-accent-hover: #93c5fd;
+  --tv-accent-soft: rgba(59, 130, 246, 0.18);
+  --tv-accent-ink: #bfdbfe;
+
+  --tv-import: #60a5fa;
+  --tv-import-soft: rgba(37, 99, 235, 0.16);
+  --tv-import-border: rgba(96, 165, 250, 0.36);
+
+  --tv-export: #34d399;
+  --tv-export-soft: rgba(16, 185, 129, 0.15);
+  --tv-export-border: rgba(52, 211, 153, 0.36);
+
+  --tv-ok: #34d399;
+  --tv-ok-soft: rgba(16, 185, 129, 0.15);
+  --tv-ok-border: rgba(52, 211, 153, 0.34);
+
+  --tv-warn: #fbbf24;
+  --tv-warn-soft: rgba(245, 158, 11, 0.16);
+  --tv-warn-border: rgba(251, 191, 36, 0.42);
+
+  --tv-danger: #fb7185;
+  --tv-danger-soft: rgba(244, 63, 94, 0.16);
+  --tv-danger-border: rgba(251, 113, 133, 0.38);
+
+  --tv-phase-a: #f26d4b;
+  --tv-phase-a-soft: rgba(242, 109, 75, 0.15);
+  --tv-phase-b: #eab308;
+  --tv-phase-b-soft: rgba(234, 179, 8, 0.15);
+  --tv-phase-c: #2dd4bf;
+  --tv-phase-c-soft: rgba(45, 212, 191, 0.14);
+
+  --tv-chart-grid: rgba(226, 232, 240, 0.08);
+  --tv-chart-zero: rgba(226, 232, 240, 0.28);
+  --tv-chart-axis: #8fa3bd;
+  --tv-chart-total: #60a5fa;
+  --tv-chart-total-fill: rgba(96, 165, 250, 0.14);
+  --tv-chart-export-fill: rgba(52, 211, 153, 0.14);
+  --tv-chart-tooltip-bg: rgba(8, 12, 18, 0.96);
+  --tv-chart-tooltip-ink: #eef3f9;
+  --tv-chart-tooltip-border: #33455e;
+
+  --tv-selection-bg: rgba(96, 165, 250, 0.30);
+  --tv-selection-ink: #f8fafc;
+  --tv-focus-ring: #60a5fa;
+  --tv-scrollbar-track: #121923;
+  --tv-scrollbar-thumb: #314259;
+}
+
+/* Base Typography & Browser Surfaces */
+html {
+  font-family: var(--tv-font-sans);
+  background-color: var(--tv-canvas);
+  color: var(--tv-ink);
+  caret-color: var(--tv-accent);
+  scrollbar-color: var(--tv-scrollbar-thumb) var(--tv-scrollbar-track);
+  scrollbar-width: thin;
+}
+
+body {
+  background-color: var(--tv-canvas);
+  color: var(--tv-ink);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+::selection {
+  background-color: var(--tv-selection-bg);
+  color: var(--tv-selection-ink);
+}
+
+a {
+  text-underline-offset: 3px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--tv-focus-ring);
+  outline-offset: 2px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--tv-scrollbar-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--tv-scrollbar-thumb);
+  border-radius: 4px;
+}
+
+/* Precision Numeric Alignment */
+.tv-mono {
+  font-family: var(--tv-font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.tv-tabular {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Subtle Live Heartbeat Pulse */
+@keyframes tv-live-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.42;
+    transform: scale(0.82);
+  }
+}
+
+.tv-live-dot {
+  animation: tv-live-pulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tv-live-dot {
+    animation: none;
+  }
+}

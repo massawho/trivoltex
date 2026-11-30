@@ -6,7 +6,7 @@ defmodule TrivoltexWeb.DeviceLive.Show do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash}>
+    <Layouts.app flash={@flash} active_nav={:devices}>
       <.header>
         Device {@device.id}
         <:subtitle>This is a device record from your database.</:subtitle>

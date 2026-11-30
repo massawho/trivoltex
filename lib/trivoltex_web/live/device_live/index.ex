@@ -6,7 +6,7 @@ defmodule TrivoltexWeb.DeviceLive.Index do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash}>
+    <Layouts.app flash={@flash} active_nav={:devices}>
       <.header>
         Listing Devices
         <:actions>

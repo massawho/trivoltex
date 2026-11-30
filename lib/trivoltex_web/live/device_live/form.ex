@@ -7,7 +7,7 @@ defmodule TrivoltexWeb.DeviceLive.Form do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash}>
+    <Layouts.app flash={@flash} active_nav={:devices}>
       <.header>
         {@page_title}
         <:subtitle>Use this form to manage device records in your database.</:subtitle>
