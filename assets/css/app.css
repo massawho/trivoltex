@@ -113,6 +113,18 @@
   --tv-chart-total: #1d4ed8;
   --tv-chart-total-fill: rgba(29, 78, 216, 0.10);
   --tv-chart-export-fill: rgba(4, 120, 87, 0.12);
+  --tv-overview-import-fill: rgba(180, 83, 9, 0.13);
+  --tv-overview-export-fill: rgba(4, 120, 87, 0.14);
+  --tv-overview-hour-hover: rgba(15, 23, 34, 0.045);
+
+  /* Scalable Unidirectional Load Meter Accents */
+  --tv-meter-0: #0284c7;
+  --tv-meter-1: #4f46e5;
+  --tv-meter-2: #7c3aed;
+  --tv-meter-3: #0891b2;
+  --tv-meter-4: #a21caf;
+  --tv-meter-5: #be123c;
+
   --tv-chart-tooltip-bg: rgba(16, 24, 36, 0.96);
   --tv-chart-tooltip-ink: #f8fafc;
   --tv-chart-tooltip-border: #2a394e;
@@ -189,6 +201,18 @@
   --tv-chart-total: #60a5fa;
   --tv-chart-total-fill: rgba(96, 165, 250, 0.14);
   --tv-chart-export-fill: rgba(52, 211, 153, 0.14);
+  --tv-overview-import-fill: rgba(251, 191, 36, 0.15);
+  --tv-overview-export-fill: rgba(52, 211, 153, 0.16);
+  --tv-overview-hour-hover: rgba(226, 232, 240, 0.06);
+
+  /* Scalable Unidirectional Load Meter Accents (Dark Console) */
+  --tv-meter-0: #38bdf8;
+  --tv-meter-1: #818cf8;
+  --tv-meter-2: #a78bfa;
+  --tv-meter-3: #22d3ee;
+  --tv-meter-4: #e879f9;
+  --tv-meter-5: #fb7185;
+
   --tv-chart-tooltip-bg: rgba(8, 12, 18, 0.96);
   --tv-chart-tooltip-ink: #eef3f9;
   --tv-chart-tooltip-border: #33455e;
