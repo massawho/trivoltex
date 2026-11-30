@@ -116,6 +116,8 @@
   --tv-overview-import-fill: rgba(180, 83, 9, 0.13);
   --tv-overview-export-fill: rgba(4, 120, 87, 0.14);
   --tv-overview-hour-hover: rgba(15, 23, 34, 0.045);
+  --tv-chart-brush-fill: rgba(29, 78, 216, 0.14);
+  --tv-chart-brush-border: rgba(29, 78, 216, 0.72);
 
   /* Scalable Unidirectional Load Meter Accents */
   --tv-meter-0: #0284c7;
@@ -204,6 +206,8 @@
   --tv-overview-import-fill: rgba(251, 191, 36, 0.15);
   --tv-overview-export-fill: rgba(52, 211, 153, 0.16);
   --tv-overview-hour-hover: rgba(226, 232, 240, 0.06);
+  --tv-chart-brush-fill: rgba(96, 165, 250, 0.18);
+  --tv-chart-brush-border: rgba(96, 165, 250, 0.82);
 
   /* Scalable Unidirectional Load Meter Accents (Dark Console) */
   --tv-meter-0: #38bdf8;

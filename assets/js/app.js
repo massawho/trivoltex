@@ -11,6 +11,7 @@ import {LocalTime} from "./hooks/local_time"
 import {OverviewTimezone} from "./hooks/overview_timezone"
 import {DailyPowerChart} from "./hooks/daily_power_chart"
 import {HourlyEnergyChart} from "./hooks/hourly_energy_chart"
+import {TimeRangePicker} from "./hooks/time_range_picker"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
@@ -24,6 +25,7 @@ const liveSocket = new LiveSocket("/live", Socket, {
     OverviewTimezone,
     DailyPowerChart,
     HourlyEnergyChart,
+    TimeRangePicker,
   },
 })
 
