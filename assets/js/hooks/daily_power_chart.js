@@ -1,47 +1,22 @@
-// HiDPI Canvas chart for OverviewLive's Daily Power Distribution Curve (00:00 – 23:59).
+// HiDPI Canvas chart for OverviewLive's Power Distribution Curve across any time range.
 // Features:
-// - Fixed 24-hour proportional X-axis (288 five-minute buckets)
+// - Proportional time X-axis ([from_ms, to_ms]) with adaptive SQL bucketing (Raw / 1m / 5m / 30m / 2h)
 // - Bidirectional meters: 0 W reference line + exact zero-crossing split area fills
 //   (emerald for pt < 0 exporting surplus; amber for pt >= 0 importing from grid)
 // - Unidirectional / load meters: crisp overlaid lines in distinct high-contrast accents
-// - Interactive legend pills to toggle any meter series on/off (scales cleanly to N devices)
-// - Synchronized vertical crosshair & floating tooltip showing exact bucket timestamp and
-//   every visible meter's W/kW reading ("—" when a meter had no data in that bucket)
-// - Cross-chart hour hover synchronization with HourlyEnergyChart
+// - Datadog-style click-and-drag brush-to-zoom (`select_range`), Escape cancel, dblclick reset (`reset_range`)
+// - Smart solo-first legend tag selection with `All` reset pill and responsive Y-axis auto-scaling
+// - Cross-chart time hover synchronization with HourlyEnergyChart
 // - Instant light/dark theme redraw via MutationObserver
 
+import {
+  LegendSelection,
+  createBrushController,
+  pad2,
+  readCssVar,
+} from "./chart_interactions"
+
 const OVERVIEW_HOVER_EVENT = "trivoltex:overview-hover"
-const BUCKETS_PER_DAY = 288
-const BUCKET_MINUTES = 5
-
-function readCssVar(name, fallback) {
-  const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-  return val || fallback
-}
-
-function pad2(n) {
-  return String(n).padStart(2, "0")
-}
-
-function formatBucketTime(bucketIdx) {
-  const totalMin = Math.max(0, Math.min(24 * 60 - 1, bucketIdx * BUCKET_MINUTES))
-  const hh = Math.floor(totalMin / 60)
-  const mm = totalMin % 60
-  return `${pad2(hh)}:${pad2(mm)}`
-}
-
-function formatBucketRange(bucketIdx) {
-  const startMin = bucketIdx * BUCKET_MINUTES
-  const endMin = Math.min(24 * 60, startMin + BUCKET_MINUTES)
-  const sh = Math.floor(startMin / 60)
-  const sm = startMin % 60
-  const eh = Math.floor(endMin / 60)
-  const em = endMin % 60
-  if (endMin >= 24 * 60) {
-    return `${pad2(sh)}:${pad2(sm)} – 23:59`
-  }
-  return `${pad2(sh)}:${pad2(sm)} – ${pad2(eh)}:${pad2(em)}`
-}
 
 function computeNicePowerTicks(minVal, maxVal) {
   const rawSpan = Math.max(maxVal - minVal, 100)
@@ -82,29 +57,125 @@ function formatPowerReading(val) {
   return `${val.toFixed(1)} W`
 }
 
-function currentLocalBucketIndex(timezone) {
-  try {
-    const parts = new Intl.DateTimeFormat("en-GB", {
-      timeZone: timezone || undefined,
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).formatToParts(new Date())
-    const hh = Number(parts.find((p) => p.type === "hour")?.value || 0) % 24
-    const mm = Number(parts.find((p) => p.type === "minute")?.value || 0)
-    return Math.max(0, Math.min(BUCKETS_PER_DAY - 1, Math.floor((hh * 60 + mm) / BUCKET_MINUTES)))
-  } catch (_err) {
-    const now = new Date()
-    return Math.floor((now.getHours() * 60 + now.getMinutes()) / BUCKET_MINUTES)
+function formatAxisTimestamp(ms, spanMs, timezone) {
+  const d = new Date(ms)
+  const opts = { hourCycle: "h23" }
+  if (timezone) opts.timeZone = timezone
+
+  if (spanMs > 72 * 3600 * 1000) {
+    opts.month = "2-digit"
+    opts.day = "2-digit"
+  } else if (spanMs > 25 * 3600 * 1000) {
+    opts.month = "2-digit"
+    opts.day = "2-digit"
+    opts.hour = "2-digit"
+    opts.minute = "2-digit"
+  } else if (spanMs > 2 * 3600 * 1000) {
+    opts.hour = "2-digit"
+    opts.minute = "2-digit"
+  } else {
+    opts.hour = "2-digit"
+    opts.minute = "2-digit"
+    opts.second = "2-digit"
   }
+
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", opts).formatToParts(d)
+    const get = (t) => parts.find((p) => p.type === t)?.value || "00"
+    const hh = get("hour") === "24" ? "00" : get("hour")
+    if (spanMs > 72 * 3600 * 1000) return `${get("month")}/${get("day")}`
+    if (spanMs > 25 * 3600 * 1000) return `${get("month")}/${get("day")} ${hh}:${get("minute")}`
+    if (spanMs > 2 * 3600 * 1000) return `${hh}:${get("minute")}`
+    return `${hh}:${get("minute")}:${get("second")}`
+  } catch (_err) {
+    return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+  }
+}
+
+function formatTooltipTimestamp(ms, bucketSeconds, timezone) {
+  const d = new Date(ms)
+  const locale = document.documentElement.lang || undefined
+  const opts = {
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }
+  if (bucketSeconds === 0) opts.second = "2-digit"
+  if (timezone) opts.timeZone = timezone
+
+  try {
+    const startStr = new Intl.DateTimeFormat(locale, opts).format(d)
+    if (bucketSeconds > 0) {
+      const endOpts = { hour: "2-digit", minute: "2-digit", hour12: false }
+      if (timezone) endOpts.timeZone = timezone
+      const endStr = new Intl.DateTimeFormat(locale, endOpts).format(
+        new Date(ms + bucketSeconds * 1000)
+      )
+      return `${startStr} – ${endStr}`
+    }
+    return startStr
+  } catch (_err) {
+    return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+  }
+}
+
+function computeGapThreshold(points, bucketSeconds, spanMs) {
+  if (bucketSeconds > 0) {
+    return Math.max(bucketSeconds * 1000 * 1.6, 60_000)
+  }
+  const deltas = []
+  for (let i = 1; i < points.length; i++) {
+    const dt = points[i][0] - points[i - 1][0]
+    if (dt > 0) deltas.push(dt)
+  }
+  if (deltas.length >= 2) {
+    deltas.sort((a, b) => a - b)
+    const median = deltas[Math.floor(deltas.length / 2)]
+    return Math.max(median * 4, 30_000)
+  }
+  return Math.max(spanMs * 0.15, 30_000)
+}
+
+function findNearestPoint(points, targetT, toleranceMs) {
+  if (!points || points.length === 0) return null
+  let lo = 0
+  let hi = points.length - 1
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (points[mid][0] < targetT) lo = mid + 1
+    else hi = mid
+  }
+
+  let best = points[lo]
+  let bestDist = Math.abs(best[0] - targetT)
+  if (lo > 0) {
+    const prev = points[lo - 1]
+    const prevDist = Math.abs(prev[0] - targetT)
+    if (prevDist < bestDist) {
+      best = prev
+      bestDist = prevDist
+    }
+  }
+  return bestDist <= toleranceMs ? best : null
 }
 
 export const DailyPowerChart = {
   mounted() {
-    this.hiddenSeries = new Set()
-    this.hoverBucket = null
-    this.externalHoverHour = null
-    this.payload = { date: null, timezone: null, viewing_today: false, series: [] }
+    this.legendSelection = new LegendSelection()
+    this.hoverT = null
+    this.externalHoverBand = null
+    this.payload = {
+      from_ms: 0,
+      to_ms: 0,
+      timezone: null,
+      is_live: false,
+      viewing_today: false,
+      bucket_seconds: 300,
+      bucket_label: "5m avg",
+      series: [],
+    }
     this.i18n = {}
 
     try {
@@ -128,11 +199,14 @@ export const DailyPowerChart = {
 
     this.handleEvent("overview:update", (data) => {
       if (!data || !data.power_chart) return
-      const dateChanged = data.power_chart.date !== this.payload.date
+      const rangeChanged =
+        data.power_chart.from_ms !== this.payload.from_ms ||
+        data.power_chart.to_ms !== this.payload.to_ms
       this.applyPayload(data.power_chart)
-      if (dateChanged) {
-        this.hoverBucket = null
-        this.externalHoverHour = null
+      if (rangeChanged) {
+        this.hoverT = null
+        this.externalHoverBand = null
+        if (this.brush) this.brush.cancel()
       }
       this.syncLegend()
       this.draw()
@@ -141,9 +215,22 @@ export const DailyPowerChart = {
     this.onExternalHover = (e) => {
       const detail = e.detail
       if (!detail || detail.sourceId === this.el.id) return
-      const nextHour = typeof detail.hour === "number" ? detail.hour : null
-      if (this.externalHoverHour !== nextHour) {
-        this.externalHoverHour = nextHour
+      if (this.brush && this.brush.isDragging()) return
+
+      const nextBand =
+        typeof detail.startMs === "number" && typeof detail.endMs === "number"
+          ? { startMs: detail.startMs, endMs: detail.endMs }
+          : null
+
+      const prevBand = this.externalHoverBand
+      const changed =
+        (prevBand === null) !== (nextBand === null) ||
+        (prevBand &&
+          nextBand &&
+          (prevBand.startMs !== nextBand.startMs || prevBand.endMs !== nextBand.endMs))
+
+      if (changed) {
+        this.externalHoverBand = nextBand
         this.draw()
       }
     }
@@ -163,6 +250,7 @@ export const DailyPowerChart = {
   },
 
   destroyed() {
+    if (this.brush) this.brush.destroy()
     if (this.onExternalHover) {
       window.removeEventListener(OVERVIEW_HOVER_EVENT, this.onExternalHover)
     }
@@ -173,23 +261,22 @@ export const DailyPowerChart = {
   applyPayload(raw) {
     const rawSeries = Array.isArray(raw.series) ? raw.series : []
     const normalizedSeries = rawSeries.map((s) => {
-      const bucketMap = new Map()
-      const points = Array.isArray(s.points) ? s.points : []
-      let latestVal = null
-      for (const pair of points) {
-        if (Array.isArray(pair) && pair.length >= 2 && typeof pair[1] === "number") {
-          bucketMap.set(pair[0], pair[1])
-          latestVal = pair[1]
-        }
-      }
-      return { ...s, points, bucketMap, latestVal }
+      const points = Array.isArray(s.points)
+        ? s.points.filter((pair) => Array.isArray(pair) && pair.length >= 2 && typeof pair[1] === "number")
+        : []
+      const latestVal = points.length > 0 ? points[points.length - 1][1] : null
+      return { ...s, points, latestVal }
     })
 
     this.payload = {
-      date: raw.date || null,
+      from_ms: Number(raw.from_ms || 0),
+      to_ms: Number(raw.to_ms || 0),
       timezone: raw.timezone || null,
+      is_live: Boolean(raw.is_live),
       viewing_today: Boolean(raw.viewing_today),
-      bucket_count: Number(raw.bucket_count || BUCKETS_PER_DAY),
+      bucket_mode: raw.bucket_mode || "avg",
+      bucket_seconds: Number(raw.bucket_seconds || 0),
+      bucket_label: raw.bucket_label || "5m avg",
       series: normalizedSeries,
     }
   },
@@ -214,7 +301,7 @@ export const DailyPowerChart = {
     this.canvas.setAttribute("role", "img")
     this.canvas.setAttribute(
       "aria-label",
-      this.i18n.ariaPower || "Daily 24-hour active power distribution curve across all meters"
+      this.i18n.ariaPower || "Active power distribution curve across all meters"
     )
 
     this.tooltipEl = document.createElement("div")
@@ -230,8 +317,34 @@ export const DailyPowerChart = {
     this.el.appendChild(this.legendEl)
     this.el.appendChild(this.canvasWrap)
 
-    this.canvas.addEventListener("mousemove", (e) => this.onPointerMove(e.clientX))
-    this.canvas.addEventListener("mouseleave", () => this.clearHover(true))
+    this.brush = createBrushController({
+      canvas: this.canvas,
+      getGeom: () => this.plotGeom,
+      getTimezone: () => this.payload.timezone || undefined,
+      onStateChange: () => {
+        if (this.brush && this.brush.isDragging()) {
+          this.hoverT = null
+          this.tooltipEl.classList.add("hidden")
+          this.broadcastHover(null)
+        }
+        this.draw()
+      },
+      onZoom: ({ from, to }) => {
+        this.pushEvent("select_range", { from, to })
+      },
+      onReset: () => {
+        this.pushEvent("reset_range", {})
+      },
+    })
+
+    this.canvas.addEventListener("mousemove", (e) => {
+      if (this.brush && this.brush.isDragging()) return
+      this.onPointerMove(e.clientX)
+    })
+    this.canvas.addEventListener("mouseleave", () => {
+      if (this.brush && this.brush.isDragging()) return
+      this.clearHover(true)
+    })
     this.canvas.addEventListener(
       "touchmove",
       (e) => {
@@ -255,24 +368,25 @@ export const DailyPowerChart = {
 
   syncLegend() {
     const series = this.payload.series || []
+    const allTags = series.map((s) => s.id)
+    const tooltipHint = this.legendSelection.tooltipHint(allTags, this.i18n)
+
     this.legendLeft.innerHTML = ""
 
     const exportColor = readCssVar("--tv-export", "#047857")
     const importColor = readCssVar("--tv-warn", "#b45309")
 
     for (const s of series) {
-      const hidden = this.hiddenSeries.has(s.id)
+      const selected = this.legendSelection.isSelected(s.id, allTags)
 
       const btn = document.createElement("button")
       btn.type = "button"
       btn.dataset.seriesId = s.id
-      btn.className =
-        "inline-flex cursor-pointer items-center gap-1.5 rounded border px-2 py-1 text-[11px] font-medium transition-opacity duration-150"
-      btn.style.borderColor = "var(--tv-border)"
-      btn.style.backgroundColor = hidden ? "transparent" : "var(--tv-surface-subtle)"
-      btn.style.color = hidden ? "var(--tv-ink-muted)" : "var(--tv-ink)"
-      btn.style.opacity = hidden ? "0.52" : "1"
-      btn.setAttribute("aria-pressed", String(!hidden))
+      btn.title = tooltipHint
+      btn.className = selected
+        ? "inline-flex cursor-pointer items-center gap-1.5 rounded border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-2 py-1 text-[11px] font-medium text-[var(--tv-ink)] transition-all duration-150 hover:border-[var(--tv-border-strong)]"
+        : "inline-flex cursor-pointer items-center gap-1.5 rounded border border-[var(--tv-border)] bg-transparent px-2 py-1 text-[11px] font-medium text-[var(--tv-ink-muted)] opacity-40 transition-all duration-150 hover:opacity-70"
+      btn.setAttribute("aria-pressed", String(selected))
 
       const swatch = document.createElement("span")
       swatch.className = "inline-block h-2.5 w-2.5 shrink-0 rounded-full"
@@ -299,7 +413,7 @@ export const DailyPowerChart = {
       if (typeof s.latestVal === "number") {
         const valSpan = document.createElement("span")
         valSpan.className = "tv-mono font-semibold"
-        valSpan.style.color = hidden
+        valSpan.style.color = !selected
           ? "var(--tv-ink-muted)"
           : s.mode === "bidirectional"
             ? s.latestVal < 0
@@ -311,11 +425,7 @@ export const DailyPowerChart = {
       }
 
       btn.addEventListener("click", () => {
-        if (this.hiddenSeries.has(s.id)) {
-          this.hiddenSeries.delete(s.id)
-        } else {
-          this.hiddenSeries.add(s.id)
-        }
+        this.legendSelection.clickTag(s.id, allTags)
         this.syncLegend()
         this.draw()
       })
@@ -323,20 +433,25 @@ export const DailyPowerChart = {
       this.legendLeft.appendChild(btn)
     }
 
-    const populatedBuckets = new Set()
+    this.legendSelection.appendResetPillIfNeeded(this.legendLeft, allTags, this.i18n, () => {
+      this.syncLegend()
+      this.draw()
+    })
+
+    const populatedTimestamps = new Set()
     for (const s of series) {
-      if (this.hiddenSeries.has(s.id)) continue
-      for (const b of s.bucketMap.keys()) populatedBuckets.add(b)
+      if (!this.legendSelection.isSelected(s.id, allTags)) continue
+      for (const [t] of s.points) populatedTimestamps.add(t)
     }
 
-    const template = this.i18n.activeBuckets || "__COUNT__ active 5m buckets"
-    this.legendRight.textContent = template.replace("__COUNT__", String(populatedBuckets.size))
+    const template = this.i18n.activeSamples || "__COUNT__ samples"
+    this.legendRight.textContent = template.replace("__COUNT__", String(populatedTimestamps.size))
   },
 
-  broadcastHover(hour) {
+  broadcastHover(t) {
     window.dispatchEvent(
       new CustomEvent(OVERVIEW_HOVER_EVENT, {
-        detail: { sourceId: this.el.id, hour },
+        detail: { sourceId: this.el.id, t },
       })
     )
   },
@@ -345,24 +460,25 @@ export const DailyPowerChart = {
     if (!this.plotGeom) return
     const rect = this.canvas.getBoundingClientRect()
     const x = clientX - rect.left
-    const { padLeft, plotW, bucketCount } = this.plotGeom
+    const { padLeft, plotW, domainStartMs, spanT } = this.plotGeom
 
     const clamped = Math.max(padLeft, Math.min(padLeft + plotW, x))
     const frac = (clamped - padLeft) / Math.max(plotW, 1)
-    const bucketIdx = Math.max(0, Math.min(bucketCount - 1, Math.round(frac * (bucketCount - 1))))
+    const rawT = domainStartMs + frac * spanT
 
-    if (this.hoverBucket !== bucketIdx) {
-      this.hoverBucket = bucketIdx
+    const bucketMs = this.payload.bucket_seconds > 0 ? this.payload.bucket_seconds * 1000 : 0
+    const snappedT = bucketMs > 0 ? Math.floor(rawT / bucketMs) * bucketMs : Math.round(rawT)
+
+    if (this.hoverT !== snappedT) {
+      this.hoverT = snappedT
       this.draw()
     }
-
-    const hour = Math.floor((bucketIdx * BUCKET_MINUTES) / 60)
-    this.broadcastHover(hour)
+    this.broadcastHover(snappedT)
   },
 
   clearHover(broadcast = false) {
-    if (this.hoverBucket !== null) {
-      this.hoverBucket = null
+    if (this.hoverT !== null) {
+      this.hoverT = null
       this.tooltipEl.classList.add("hidden")
       this.draw()
     }
@@ -402,7 +518,8 @@ export const DailyPowerChart = {
     const sansFont = readCssVar("--tv-font-sans", "sans-serif")
 
     const allSeries = this.payload.series || []
-    const visible = allSeries.filter((s) => !this.hiddenSeries.has(s.id))
+    const allTags = allSeries.map((s) => s.id)
+    const visible = allSeries.filter((s) => this.legendSelection.isSelected(s.id, allTags))
 
     if (allSeries.length === 0 || visible.length === 0) {
       ctx.fillStyle = axisColor
@@ -411,14 +528,15 @@ export const DailyPowerChart = {
       ctx.textBaseline = "middle"
       const msg =
         allSeries.length === 0
-          ? this.i18n.emptyNoPower || "No active power samples recorded for this day"
-          : this.i18n.allHidden || "All series hidden — click a legend item to display"
+          ? this.i18n.emptyNoPower || "No active power samples recorded in this range"
+          : this.i18n.allHidden || "All series hidden — click a legend item or All to display"
       ctx.fillText(msg, width / 2, height / 2)
       this.tooltipEl.classList.add("hidden")
       this.plotGeom = null
       return
     }
 
+    // Y-axis domain computed strictly from currently visible series
     const hasBidir = visible.some((s) => s.mode === "bidirectional")
     let minVal = hasBidir ? 0 : Infinity
     let maxVal = hasBidir ? 0 : -Infinity
@@ -439,7 +557,7 @@ export const DailyPowerChart = {
       ctx.textAlign = "center"
       ctx.textBaseline = "middle"
       ctx.fillText(
-        this.i18n.emptyNoPower || "No active power samples recorded for this day",
+        this.i18n.emptyNoPower || "No active power samples recorded in this range",
         width / 2,
         height / 2
       )
@@ -458,7 +576,6 @@ export const DailyPowerChart = {
     const { domainMin, domainMax, ticks: yTickValues } = computeNicePowerTicks(paddedMin, paddedMax)
 
     const useKw = Math.max(Math.abs(domainMin), Math.abs(domainMax)) >= 1000
-    const bucketCount = this.payload.bucket_count || BUCKETS_PER_DAY
 
     const padLeft = 60
     const padRight = 16
@@ -467,20 +584,36 @@ export const DailyPowerChart = {
     const plotW = Math.max(width - padLeft - padRight, 40)
     const plotH = Math.max(height - padTop - padBottom, 40)
 
-    const xOfBucket = (b) => padLeft + (b / Math.max(bucketCount - 1, 1)) * plotW
+    const domainStartMs = this.payload.from_ms
+    const domainEndMs = Math.max(this.payload.to_ms, domainStartMs + 1000)
+    const spanT = Math.max(domainEndMs - domainStartMs, 1000)
+
+    const xOfT = (t) => padLeft + ((t - domainStartMs) / spanT) * plotW
     const yOf = (v) =>
       padTop + plotH - ((v - domainMin) / Math.max(domainMax - domainMin, 1e-6)) * plotH
 
-    this.plotGeom = { padLeft, padRight, padTop, padBottom, plotW, plotH, bucketCount, xOfBucket, yOf }
+    this.plotGeom = {
+      padLeft,
+      padRight,
+      padTop,
+      padBottom,
+      plotW,
+      plotH,
+      domainStartMs,
+      domainEndMs,
+      spanT,
+      xOfT,
+      yOf,
+    }
 
-    // Highlight external hovered hour band (when user hovers a bar in HourlyEnergyChart)
-    if (this.externalHoverHour !== null && this.hoverBucket === null) {
-      const hStart = this.externalHoverHour * 12
-      const hEnd = Math.min(bucketCount - 1, hStart + 12)
-      const x1 = xOfBucket(hStart)
-      const x2 = xOfBucket(hEnd)
-      ctx.fillStyle = hourHoverFill
-      ctx.fillRect(x1, padTop, Math.max(2, x2 - x1), plotH)
+    // Highlight external hovered time slot band (when hovering a bar in HourlyEnergyChart)
+    if (this.externalHoverBand && this.hoverT === null && !(this.brush && this.brush.isDragging())) {
+      const x1 = Math.max(padLeft, xOfT(this.externalHoverBand.startMs))
+      const x2 = Math.min(padLeft + plotW, xOfT(this.externalHoverBand.endMs))
+      if (x2 > x1) {
+        ctx.fillStyle = hourHoverFill
+        ctx.fillRect(x1, padTop, Math.max(2, x2 - x1), plotH)
+      }
     }
 
     // Horizontal gridlines & nice engineering Y ticks
@@ -502,16 +635,17 @@ export const DailyPowerChart = {
       ctx.fillText(formatAxisPower(val, useKw), padLeft - 8, y)
     }
 
-    // Vertical hourly guide hairlines & X-axis local clock ticks (00:00 – 23:59)
-    const stepHours = width < 520 ? 6 : 3
+    // Vertical guide hairlines & adaptive X-axis local clock ticks
+    const tickCount = width < 520 ? 4 : 6
     ctx.font = `11px ${monoFont}`
     ctx.textBaseline = "top"
 
-    for (let h = 0; h <= 24; h += stepHours) {
-      const b = h === 24 ? bucketCount - 1 : h * 12
-      const x = xOfBucket(b)
+    for (let i = 0; i <= tickCount; i++) {
+      const frac = i / tickCount
+      const t = domainStartMs + frac * spanT
+      const x = padLeft + frac * plotW
 
-      if (h > 0 && h < 24) {
+      if (i > 0 && i < tickCount) {
         ctx.strokeStyle = gridColor
         ctx.lineWidth = 1
         ctx.beginPath()
@@ -521,17 +655,16 @@ export const DailyPowerChart = {
       }
 
       ctx.fillStyle = axisColor
-      if (h === 0) ctx.textAlign = "left"
-      else if (h === 24) ctx.textAlign = "right"
+      if (i === 0) ctx.textAlign = "left"
+      else if (i === tickCount) ctx.textAlign = "right"
       else ctx.textAlign = "center"
-      const label = h === 24 ? "23:59" : `${pad2(h)}:00`
-      ctx.fillText(label, x, padTop + plotH + 8)
+      ctx.fillText(formatAxisTimestamp(t, spanT, this.payload.timezone), x, padTop + plotH + 8)
     }
 
-    // Current-time marker when viewing Today
-    if (this.payload.viewing_today) {
-      const nowBucket = currentLocalBucketIndex(this.payload.timezone)
-      const nowX = Math.round(xOfBucket(nowBucket)) + 0.5
+    // Current-time marker when viewing live Today (or when NOW falls strictly inside range)
+    const nowMs = Date.now()
+    if (this.payload.is_live && nowMs > domainStartMs && nowMs < domainEndMs) {
+      const nowX = Math.round(xOfT(nowMs)) + 0.5
       ctx.save()
       ctx.strokeStyle = readCssVar("--tv-border-strong", "#94a3b8")
       ctx.lineWidth = 1
@@ -575,11 +708,12 @@ export const DailyPowerChart = {
       ctx.restore()
     }
 
-    // 1) Bidirectional meters: zero-crossed emerald (export, pt < 0) & amber (import, pt >= 0) fills + strokes
+    // 1) Bidirectional meters: zero-crossed emerald (export) & amber (import) fills + strokes
     const zeroY = yOf(0)
     const bidirSeries = visible.filter((s) => s.mode === "bidirectional")
     for (const s of bidirSeries) {
-      this.drawBidirectionalSeries(ctx, s, xOfBucket, yOf, zeroY, {
+      const gapMs = computeGapThreshold(s.points, this.payload.bucket_seconds, spanT)
+      this.drawBidirectionalSeries(ctx, s, xOfT, yOf, zeroY, gapMs, {
         exportColor,
         importColor,
         exportFill,
@@ -590,12 +724,20 @@ export const DailyPowerChart = {
     // 2) Unidirectional / load meters: crisp overlaid lines on top
     const unidirSeries = visible.filter((s) => s.mode !== "bidirectional")
     for (const s of unidirSeries) {
-      this.drawUnidirectionalSeries(ctx, s, xOfBucket, yOf, this.seriesColor(s))
+      const gapMs = computeGapThreshold(s.points, this.payload.bucket_seconds, spanT)
+      this.drawUnidirectionalSeries(ctx, s, xOfT, yOf, gapMs, this.seriesColor(s))
+    }
+
+    // Active brush selection band (suppresses hover overlay while dragging)
+    if (this.brush && this.brush.isDragging()) {
+      this.brush.draw(ctx, this.plotGeom, width)
+      this.tooltipEl.classList.add("hidden")
+      return
     }
 
     // 3) Hover crosshair, active dots, and floating tooltip
-    if (this.hoverBucket !== null) {
-      this.drawHoverOverlay(ctx, visible, xOfBucket, yOf, width, {
+    if (this.hoverT !== null) {
+      this.drawHoverOverlay(ctx, visible, xOfT, yOf, width, spanT, {
         exportColor,
         importColor,
       })
@@ -604,29 +746,27 @@ export const DailyPowerChart = {
     }
   },
 
-  drawBidirectionalSeries(ctx, series, xOfBucket, yOf, zeroY, colors) {
+  drawBidirectionalSeries(ctx, series, xOfT, yOf, zeroY, gapMs, colors) {
     const pts = series.points
     if (!pts || pts.length === 0) return
 
     const dash = series.role_index > 0 ? [6, 3] : []
 
-    // Split into contiguous runs (consecutive 5-min buckets)
     const runs = []
     let currentRun = []
-    for (const [b, v] of pts) {
-      if (currentRun.length > 0 && b - currentRun[currentRun.length - 1][0] > 1) {
+    for (const [t, v] of pts) {
+      if (currentRun.length > 0 && t - currentRun[currentRun.length - 1][0] > gapMs) {
         runs.push(currentRun)
         currentRun = []
       }
-      currentRun.push([b, v])
+      currentRun.push([t, v])
     }
     if (currentRun.length > 0) runs.push(currentRun)
 
-    // Draw area fills & sign-colored line segments with exact zero-crossing interpolation
     for (const run of runs) {
       if (run.length === 1) {
-        const [b, v] = run[0]
-        const x = xOfBucket(b)
+        const [t, v] = run[0]
+        const x = xOfT(t)
         const y = yOf(v)
         ctx.save()
         ctx.fillStyle = v < 0 ? colors.exportColor : colors.importColor
@@ -638,18 +778,18 @@ export const DailyPowerChart = {
       }
 
       for (let i = 0; i < run.length - 1; i++) {
-        const [b1, v1] = run[i]
-        const [b2, v2] = run[i + 1]
-        const x1 = xOfBucket(b1)
+        const [t1, v1] = run[i]
+        const [t2, v2] = run[i + 1]
+        const x1 = xOfT(t1)
         const y1 = yOf(v1)
-        const x2 = xOfBucket(b2)
+        const x2 = xOfT(t2)
         const y2 = yOf(v2)
 
         const crossesZero = (v1 < 0 && v2 > 0) || (v1 > 0 && v2 < 0)
 
         if (crossesZero) {
-          const t = (0 - v1) / (v2 - v1)
-          const xz = x1 + t * (x2 - x1)
+          const frac = (0 - v1) / (v2 - v1)
+          const xz = x1 + frac * (x2 - x1)
           this.fillAndStrokeTrapezoid(ctx, x1, y1, xz, zeroY, zeroY, v1 < 0, colors, dash)
           this.fillAndStrokeTrapezoid(ctx, xz, zeroY, x2, y2, zeroY, v2 < 0, colors, dash)
         } else {
@@ -683,7 +823,7 @@ export const DailyPowerChart = {
     ctx.restore()
   },
 
-  drawUnidirectionalSeries(ctx, series, xOfBucket, yOf, strokeColor) {
+  drawUnidirectionalSeries(ctx, series, xOfT, yOf, gapMs, strokeColor) {
     const pts = series.points
     if (!pts || pts.length === 0) return
 
@@ -694,17 +834,17 @@ export const DailyPowerChart = {
     ctx.lineJoin = "round"
 
     let drawing = false
-    let prevB = null
+    let prevT = null
     let runLen = 0
     let lastCoord = null
     const isolatedDots = []
 
     ctx.beginPath()
-    for (const [b, v] of pts) {
-      const x = xOfBucket(b)
+    for (const [t, v] of pts) {
+      const x = xOfT(t)
       const y = yOf(v)
 
-      if (prevB !== null && b - prevB > 1) {
+      if (prevT !== null && t - prevT > gapMs) {
         if (runLen === 1 && lastCoord) isolatedDots.push(lastCoord)
         drawing = false
         runLen = 0
@@ -717,7 +857,7 @@ export const DailyPowerChart = {
         ctx.lineTo(x, y)
       }
 
-      prevB = b
+      prevT = t
       runLen += 1
       lastCoord = { x, y }
     }
@@ -735,11 +875,15 @@ export const DailyPowerChart = {
     ctx.restore()
   },
 
-  drawHoverOverlay(ctx, visible, xOfBucket, yOf, width, colors) {
+  drawHoverOverlay(ctx, visible, xOfT, yOf, width, spanT, colors) {
     const { padTop, plotH } = this.plotGeom
-    const hx = xOfBucket(this.hoverBucket)
+    const hx = xOfT(this.hoverT)
 
-    // Vertical crosshair
+    const toleranceMs =
+      this.payload.bucket_seconds > 0
+        ? this.payload.bucket_seconds * 1000 * 0.75
+        : Math.max(spanT * 0.02, 15_000)
+
     ctx.save()
     ctx.strokeStyle = readCssVar("--tv-border-strong", "#94a3b8")
     ctx.lineWidth = 1
@@ -750,10 +894,10 @@ export const DailyPowerChart = {
     ctx.stroke()
     ctx.restore()
 
-    // Dots on visible series that have data at this exact bucket
     const rows = []
     for (const s of visible) {
-      const val = s.bucketMap.has(this.hoverBucket) ? s.bucketMap.get(this.hoverBucket) : null
+      const nearest = findNearestPoint(s.points, this.hoverT, toleranceMs)
+      const val = nearest ? nearest[1] : null
       let color = this.seriesColor(s)
       let dirTag = null
 
@@ -767,13 +911,14 @@ export const DailyPowerChart = {
       }
 
       if (typeof val === "number") {
+        const dotX = xOfT(nearest[0])
         const hy = yOf(val)
         ctx.save()
         ctx.fillStyle = color
         ctx.strokeStyle = readCssVar("--tv-surface", "#ffffff")
         ctx.lineWidth = 2
         ctx.beginPath()
-        ctx.arc(hx, hy, 4, 0, Math.PI * 2)
+        ctx.arc(dotX, hy, 4, 0, Math.PI * 2)
         ctx.fill()
         ctx.stroke()
         ctx.restore()
@@ -782,12 +927,15 @@ export const DailyPowerChart = {
       rows.push({ name: s.name, color, val, dirTag })
     }
 
-    // Build floating tooltip safely with DOM nodes
     this.tooltipEl.innerHTML = ""
 
     const header = document.createElement("div")
     header.className = "tv-mono mb-1.5 border-b border-white/10 pb-1 text-[11px] font-medium text-slate-300"
-    header.textContent = formatBucketRange(this.hoverBucket)
+    header.textContent = formatTooltipTimestamp(
+      this.hoverT,
+      this.payload.bucket_seconds,
+      this.payload.timezone
+    )
     this.tooltipEl.appendChild(header)
 
     for (const row of rows) {

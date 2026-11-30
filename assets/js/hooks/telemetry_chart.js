@@ -1,13 +1,22 @@
-// Pure zero-dependency Canvas telemetry chart hook for LiveView.
-// Supports incremental real-time appends (`telemetry:append`) without resetting
-// chart interaction or series visibility state, full window/device swaps
-// (`telemetry:series`), consistent inactive-phase filtering across timeframes,
-// time-proportional X-axis with dropout gap breaking, local timezone labels,
-// inline live legend values, nominal voltage compliance bounds, and
-// synchronized cross-chart crosshair tooltips.
+// Pure zero-dependency Canvas telemetry chart hook for DashboardLive.
+// Supports:
+// - Incremental real-time appends (`telemetry:append`) when live (unpinned)
+// - Full range/device swaps (`telemetry:series`) with adaptive SQL bucketing
+// - Datadog-style click-and-drag horizontal brush-to-zoom (`select_range`),
+//   micro-click guard (< 10px / < 30s), Escape cancel, and dblclick reset (`reset_range`)
+// - Smart solo-first legend tag selection with `All` reset pill and Y-axis auto-scaling
+// - Consistent inactive-phase suppression (< 5.0V), dropout gap breaking,
+//   nominal voltage compliance bounds, and synchronized cross-chart crosshair tooltips.
+
+import {
+  LegendSelection,
+  createBrushController,
+  pad2,
+  readCssVar,
+} from "./chart_interactions"
 
 const INACTIVE_VOLTAGE_V = 5.0
-const MAX_BUFFER_POINTS = 600
+const MAX_BUFFER_POINTS = 3600
 const HOVER_SYNC_EVENT = "trivoltex:chart-hover"
 
 const SERIES_CONFIG = {
@@ -45,50 +54,75 @@ const SERIES_CONFIG = {
   ],
 }
 
-function readCssVar(name, fallback) {
-  const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-  return val || fallback
-}
-
-function pad2(n) {
-  return String(n).padStart(2, "0")
-}
-
-function formatLocalAxisClock(ms, spanMs, crossesMidnight) {
+function formatAxisTick(ms, spanMs, timezone) {
   const d = new Date(ms)
-  const hh = pad2(d.getHours())
-  const mm = pad2(d.getMinutes())
-  const ss = pad2(d.getSeconds())
+  const opts = { hourCycle: "h23" }
+  if (timezone) opts.timeZone = timezone
 
-  if (crossesMidnight && spanMs >= 6 * 3600 * 1000) {
-    const mon = pad2(d.getMonth() + 1)
-    const day = pad2(d.getDate())
-    return `${mon}/${day} ${hh}:${mm}`
+  if (spanMs > 72 * 3600 * 1000) {
+    opts.month = "2-digit"
+    opts.day = "2-digit"
+  } else if (spanMs > 18 * 3600 * 1000) {
+    opts.month = "2-digit"
+    opts.day = "2-digit"
+    opts.hour = "2-digit"
+    opts.minute = "2-digit"
+  } else if (spanMs > 3 * 3600 * 1000) {
+    opts.hour = "2-digit"
+    opts.minute = "2-digit"
+  } else {
+    opts.hour = "2-digit"
+    opts.minute = "2-digit"
+    opts.second = "2-digit"
   }
-  if (spanMs > 3 * 3600 * 1000) {
-    return `${hh}:${mm}`
+
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", opts).formatToParts(d)
+    const get = (t) => parts.find((p) => p.type === t)?.value || "00"
+    const hh = get("hour") === "24" ? "00" : get("hour")
+    if (spanMs > 72 * 3600 * 1000) {
+      return `${get("month")}/${get("day")}`
+    }
+    if (spanMs > 18 * 3600 * 1000) {
+      return `${get("month")}/${get("day")} ${hh}:${get("minute")}`
+    }
+    if (spanMs > 3 * 3600 * 1000) {
+      return `${hh}:${get("minute")}`
+    }
+    return `${hh}:${get("minute")}:${get("second")}`
+  } catch (_err) {
+    const hh = pad2(d.getHours())
+    const mm = pad2(d.getMinutes())
+    const ss = pad2(d.getSeconds())
+    if (spanMs > 18 * 3600 * 1000) {
+      return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${hh}:${mm}`
+    }
+    if (spanMs > 3 * 3600 * 1000) {
+      return `${hh}:${mm}`
+    }
+    return `${hh}:${mm}:${ss}`
   }
-  return `${hh}:${mm}:${ss}`
 }
 
-function formatLocalTooltipTime(ms) {
+function formatLocalTooltipTime(ms, timezone) {
   const d = new Date(ms)
-  const now = new Date()
   const locale = document.documentElement.lang || undefined
-  const sameDay =
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate()
-
-  const timeStr = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
-  const tzParts = new Intl.DateTimeFormat(locale, { timeZoneName: "short" }).formatToParts(d)
-  const tzName = tzParts.find((p) => p.type === "timeZoneName")?.value || ""
-
-  if (sameDay) {
-    return tzName ? `${timeStr} ${tzName}` : timeStr
+  const opts = {
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+    timeZoneName: "short",
   }
-  const dateStr = d.toLocaleDateString(locale, { month: "short", day: "2-digit" })
-  return tzName ? `${dateStr}, ${timeStr} ${tzName}` : `${dateStr}, ${timeStr}`
+  if (timezone) opts.timeZone = timezone
+
+  try {
+    return new Intl.DateTimeFormat(locale, opts).format(d)
+  } catch (_err) {
+    return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
+  }
 }
 
 function formatAxisValue(val, kind, useKw) {
@@ -143,7 +177,10 @@ function isPointValidForSeries(p, s, kind, anyVoltage) {
   return true
 }
 
-function computeGapThreshold(points, windowSeconds) {
+function computeGapThreshold(points, bucketSeconds, spanMs) {
+  if (bucketSeconds > 0) {
+    return Math.max(bucketSeconds * 1000 * 1.6, 60_000)
+  }
   const deltas = []
   for (let i = 1; i < points.length; i++) {
     const dt = points[i].t - points[i - 1].t
@@ -154,7 +191,7 @@ function computeGapThreshold(points, windowSeconds) {
     const median = deltas[Math.floor(deltas.length / 2)]
     return Math.max(median * 4, 30_000)
   }
-  return Math.max(windowSeconds * 1000 * 0.15, 30_000)
+  return Math.max(spanMs * 0.15, 30_000)
 }
 
 function detectNominalVoltageBand(values) {
@@ -178,8 +215,15 @@ export const TelemetryChart = {
   mounted() {
     this.kind = this.el.dataset.chartKind || "power"
     this.deviceId = this.el.dataset.deviceId || null
+    this.fromMs = Number(this.el.dataset.fromMs || 0) || null
+    this.toMs = Number(this.el.dataset.toMs || 0) || null
+    this.pinned = this.el.dataset.pinned === "true"
+    this.preset = this.el.dataset.preset || "1h"
+    this.bucketSeconds = Number(this.el.dataset.bucketSeconds || 0)
+    this.timezone = this.el.dataset.timezone || undefined
     this.windowSeconds = Number(this.el.dataset.windowSeconds || 3600)
-    this.hiddenSeries = new Set()
+
+    this.legendSelection = new LegendSelection()
     this.hoverIndex = null
     this.points = []
     this.i18n = {}
@@ -210,18 +254,25 @@ export const TelemetryChart = {
       if (!payload) return
       const nextDeviceId = payload.device_id || null
       if (nextDeviceId !== this.deviceId) {
-        this.hiddenSeries.clear()
+        this.legendSelection.reset()
       }
       this.deviceId = nextDeviceId
+      if (typeof payload.from_ms === "number") this.fromMs = payload.from_ms
+      if (typeof payload.to_ms === "number") this.toMs = payload.to_ms
+      this.pinned = Boolean(payload.pinned)
+      this.preset = payload.preset || null
+      this.bucketSeconds = Number(payload.bucket_seconds || 0)
+      if (payload.timezone) this.timezone = payload.timezone
       this.windowSeconds = Number(payload.window_seconds || this.windowSeconds)
       this.points = Array.isArray(payload.points) ? payload.points.slice(-MAX_BUFFER_POINTS) : []
       this.hoverIndex = null
+      if (this.brush) this.brush.cancel()
       this.syncLegend()
       this.draw()
     })
 
     this.handleEvent("telemetry:append", (payload) => {
-      if (!payload || !payload.point) return
+      if (!payload || !payload.point || this.pinned) return
       if (this.deviceId && payload.device_id && payload.device_id !== this.deviceId) {
         return
       }
@@ -232,6 +283,7 @@ export const TelemetryChart = {
       const detail = e.detail
       if (!detail || detail.sourceId === this.el.id) return
       if (this.deviceId && detail.deviceId && detail.deviceId !== this.deviceId) return
+      if (this.brush && this.brush.isDragging()) return
 
       if (detail.t === null || detail.t === undefined || this.points.length === 0) {
         if (this.hoverIndex !== null) {
@@ -266,6 +318,7 @@ export const TelemetryChart = {
   },
 
   destroyed() {
+    if (this.brush) this.brush.destroy()
     if (this.onExternalHover) {
       window.removeEventListener(HOVER_SYNC_EVENT, this.onExternalHover)
     }
@@ -311,8 +364,34 @@ export const TelemetryChart = {
     this.el.appendChild(this.legendEl)
     this.el.appendChild(this.canvasWrap)
 
-    this.canvas.addEventListener("mousemove", (e) => this.onPointerMove(e.clientX))
-    this.canvas.addEventListener("mouseleave", () => this.clearHover(true))
+    this.brush = createBrushController({
+      canvas: this.canvas,
+      getGeom: () => this.plotGeom,
+      getTimezone: () => this.timezone,
+      onStateChange: () => {
+        if (this.brush && this.brush.isDragging()) {
+          this.hoverIndex = null
+          this.tooltipEl.classList.add("hidden")
+          this.broadcastHover(null)
+        }
+        this.draw()
+      },
+      onZoom: ({ from, to }) => {
+        this.pushEvent("select_range", { from, to })
+      },
+      onReset: () => {
+        this.pushEvent("reset_range", {})
+      },
+    })
+
+    this.canvas.addEventListener("mousemove", (e) => {
+      if (this.brush && this.brush.isDragging()) return
+      this.onPointerMove(e.clientX)
+    })
+    this.canvas.addEventListener("mouseleave", () => {
+      if (this.brush && this.brush.isDragging()) return
+      this.clearHover(true)
+    })
     this.canvas.addEventListener(
       "touchmove",
       (e) => {
@@ -326,14 +405,34 @@ export const TelemetryChart = {
   },
 
   appendPoint(point) {
-    const last = this.points[this.points.length - 1]
-    if (last && last.t === point.t) {
-      this.points[this.points.length - 1] = point
+    if (this.bucketSeconds > 0) {
+      const bucketMs = this.bucketSeconds * 1000
+      const bucketT = Math.floor(point.t / bucketMs) * bucketMs
+      const bucketPoint = { ...point, t: bucketT }
+      const last = this.points[this.points.length - 1]
+      if (last && last.t === bucketT) {
+        this.points[this.points.length - 1] = bucketPoint
+      } else {
+        this.points.push(bucketPoint)
+      }
     } else {
-      this.points.push(point)
+      const last = this.points[this.points.length - 1]
+      if (last && last.t === point.t) {
+        this.points[this.points.length - 1] = point
+      } else {
+        this.points.push(point)
+      }
     }
 
-    const cutoff = point.t - this.windowSeconds * 1000
+    if (typeof this.toMs === "number") {
+      this.toMs = Math.max(this.toMs, point.t)
+    }
+    if (this.preset && this.preset !== "today" && typeof this.toMs === "number") {
+      this.fromMs = this.toMs - this.windowSeconds * 1000
+    }
+
+    const cutoff =
+      typeof this.fromMs === "number" ? this.fromMs : point.t - this.windowSeconds * 1000
     while (this.points.length > 1 && this.points[0].t < cutoff) {
       this.points.shift()
     }
@@ -382,11 +481,14 @@ export const TelemetryChart = {
 
   syncLegend() {
     const series = this.activeSeries()
+    const allTags = series.map((s) => s.key)
     const anyVoltage = hasAnyVoltageTelemetry(this.points)
+    const tooltipHint = this.legendSelection.tooltipHint(allTags, this.i18n)
+
     this.legendLeft.innerHTML = ""
 
     for (const s of series) {
-      const hidden = this.hiddenSeries.has(s.key)
+      const selected = this.legendSelection.isSelected(s.key, allTags)
       const latestVal = this.latestSeriesValue(s, anyVoltage)
 
       let color = readCssVar(s.cssVar, "#1d4ed8")
@@ -399,13 +501,12 @@ export const TelemetryChart = {
 
       const btn = document.createElement("button")
       btn.type = "button"
-      btn.className =
-        "inline-flex cursor-pointer items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-medium transition-opacity duration-150"
-      btn.style.borderColor = "var(--tv-border)"
-      btn.style.backgroundColor = hidden ? "transparent" : "var(--tv-surface-subtle)"
-      btn.style.color = hidden ? "var(--tv-ink-muted)" : "var(--tv-ink)"
-      btn.style.opacity = hidden ? "0.55" : "1"
-      btn.setAttribute("aria-pressed", String(!hidden))
+      btn.dataset.seriesKey = s.key
+      btn.title = tooltipHint
+      btn.className = selected
+        ? "inline-flex cursor-pointer items-center gap-1.5 rounded border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--tv-ink)] transition-all duration-150 hover:border-[var(--tv-border-strong)]"
+        : "inline-flex cursor-pointer items-center gap-1.5 rounded border border-[var(--tv-border)] bg-transparent px-2 py-0.5 text-[11px] font-medium text-[var(--tv-ink-muted)] opacity-40 transition-all duration-150 hover:opacity-70"
+      btn.setAttribute("aria-pressed", String(selected))
 
       const swatch = document.createElement("span")
       swatch.className = "inline-block h-2 w-2 shrink-0 rounded-full"
@@ -420,26 +521,24 @@ export const TelemetryChart = {
       if (latestVal !== null) {
         const valueSpan = document.createElement("span")
         valueSpan.className = "tv-mono font-semibold"
-        valueSpan.style.color = hidden ? "var(--tv-ink-muted)" : "var(--tv-ink-secondary)"
+        valueSpan.style.color = selected ? "var(--tv-ink-secondary)" : "var(--tv-ink-muted)"
         valueSpan.textContent = formatMetricValue(latestVal, this.kind)
         btn.appendChild(valueSpan)
       }
 
       btn.addEventListener("click", () => {
-        if (this.hiddenSeries.has(s.key)) {
-          this.hiddenSeries.delete(s.key)
-        } else {
-          const visibleCount = series.filter((item) => !this.hiddenSeries.has(item.key)).length
-          if (visibleCount > 1) {
-            this.hiddenSeries.add(s.key)
-          }
-        }
+        this.legendSelection.clickTag(s.key, allTags)
         this.syncLegend()
         this.draw()
       })
 
       this.legendLeft.appendChild(btn)
     }
+
+    this.legendSelection.appendResetPillIfNeeded(this.legendLeft, allTags, this.i18n, () => {
+      this.syncLegend()
+      this.draw()
+    })
 
     const sampleCount = this.points.length
     if (sampleCount === 1) {
@@ -475,10 +574,10 @@ export const TelemetryChart = {
     if (!this.plotGeom || this.points.length === 0) return
     const rect = this.canvas.getBoundingClientRect()
     const x = clientX - rect.left
-    const { padLeft, plotW, minT, spanT } = this.plotGeom
+    const { padLeft, plotW, domainStartMs, spanT } = this.plotGeom
 
     const clamped = Math.max(padLeft, Math.min(padLeft + plotW, x))
-    const targetT = minT + ((clamped - padLeft) / Math.max(plotW, 1)) * spanT
+    const targetT = domainStartMs + ((clamped - padLeft) / Math.max(plotW, 1)) * spanT
     const bestIdx = this.findNearestPointIndex(targetT)
 
     if (this.hoverIndex !== bestIdx) {
@@ -531,7 +630,8 @@ export const TelemetryChart = {
 
     const anyVoltage = hasAnyVoltageTelemetry(this.points)
     const active = this.activeSeries()
-    const visible = active.filter((s) => !this.hiddenSeries.has(s.key))
+    const allTags = active.map((s) => s.key)
+    const visible = active.filter((s) => this.legendSelection.isSelected(s.key, allTags))
 
     if (this.points.length === 0 || visible.length === 0) {
       ctx.fillStyle = axisColor
@@ -542,14 +642,16 @@ export const TelemetryChart = {
         this.points.length === 0
           ? this.i18n.emptyNoSamples ||
             "No samples in this time window — waiting for live telemetry"
-          : this.i18n.emptyNoChannels || "No active channels reported in this time window"
+          : active.length > 0
+            ? this.i18n.allHidden || "All series hidden — click a legend item or All to display"
+            : this.i18n.emptyNoChannels || "No active channels reported in this time window"
       ctx.fillText(message, width / 2, height / 2)
       this.tooltipEl.classList.add("hidden")
       this.plotGeom = null
       return
     }
 
-    // Collect numeric domain across visible series
+    // Collect numeric domain strictly across visible series (responsive Y-axis auto-scaling)
     let minVal = Infinity
     let maxVal = -Infinity
     const voltageValues = []
@@ -602,22 +704,21 @@ export const TelemetryChart = {
     const plotW = Math.max(width - padLeft - padRight, 40)
     const plotH = Math.max(height - padTop - padBottom, 40)
 
-    const minT = this.points[0].t
-    const maxT = this.points[this.points.length - 1].t
-    const spanT = Math.max(maxT - minT, 1000)
-    const gapThreshold = computeGapThreshold(this.points, this.windowSeconds)
+    const ptMinT = this.points[0].t
+    const ptMaxT = this.points[this.points.length - 1].t
+    const domainStartMs =
+      typeof this.fromMs === "number" && typeof this.toMs === "number" && this.toMs > this.fromMs
+        ? this.fromMs
+        : ptMinT
+    const domainEndMs =
+      typeof this.fromMs === "number" && typeof this.toMs === "number" && this.toMs > this.fromMs
+        ? this.toMs
+        : Math.max(ptMaxT, ptMinT + 1000)
 
-    const dMin = new Date(minT)
-    const dMax = new Date(maxT)
-    const crossesMidnight =
-      dMin.getFullYear() !== dMax.getFullYear() ||
-      dMin.getMonth() !== dMax.getMonth() ||
-      dMin.getDate() !== dMax.getDate()
+    const spanT = Math.max(domainEndMs - domainStartMs, 1000)
+    const gapThreshold = computeGapThreshold(this.points, this.bucketSeconds, spanT)
 
-    const xOf = (t) =>
-      this.points.length === 1
-        ? padLeft + plotW / 2
-        : padLeft + ((t - minT) / spanT) * plotW
+    const xOf = (t) => padLeft + ((t - domainStartMs) / spanT) * plotW
     const yOf = (v) =>
       padTop + plotH - ((v - minVal) / Math.max(maxVal - minVal, 1e-6)) * plotH
 
@@ -628,8 +729,8 @@ export const TelemetryChart = {
       padBottom,
       plotW,
       plotH,
-      minT,
-      maxT,
+      domainStartMs,
+      domainEndMs,
       spanT,
       xOf,
       yOf,
@@ -702,19 +803,19 @@ export const TelemetryChart = {
       ctx.restore()
     }
 
-    // X axis labels in browser local timezone
+    // X axis labels in local timezone
     const xTicks = Math.min(4, Math.max(2, Math.floor(plotW / 120)))
     ctx.font = `11px ${monoFont}`
     ctx.fillStyle = axisColor
     ctx.textBaseline = "top"
     for (let i = 0; i <= xTicks; i++) {
       const frac = i / xTicks
-      const t = minT + frac * spanT
+      const t = domainStartMs + frac * spanT
       const x = padLeft + frac * plotW
       if (i === 0) ctx.textAlign = "left"
       else if (i === xTicks) ctx.textAlign = "right"
       else ctx.textAlign = "center"
-      ctx.fillText(formatLocalAxisClock(t, spanT, crossesMidnight), x, padTop + plotH + 8)
+      ctx.fillText(formatAxisTick(t, spanT, this.timezone), x, padTop + plotH + 8)
     }
 
     // Subtle segmented area fill under primary Net Pt line (respecting dropout gaps)
@@ -820,7 +921,6 @@ export const TelemetryChart = {
       }
       ctx.stroke()
 
-      // Draw crisp dots for isolated single-sample readings between gaps or 1-sample buffers
       if (isolatedDots.length > 0) {
         ctx.fillStyle = strokeColor
         const radius = this.points.length === 1 ? 4 : 2.6
@@ -832,6 +932,13 @@ export const TelemetryChart = {
       }
 
       ctx.restore()
+    }
+
+    // Active brush selection band (suppresses hover overlay while dragging)
+    if (this.brush && this.brush.isDragging()) {
+      this.brush.draw(ctx, this.plotGeom, width)
+      this.tooltipEl.classList.add("hidden")
+      return
     }
 
     // Synchronized hover crosshair & tooltip
@@ -873,7 +980,7 @@ export const TelemetryChart = {
   },
 
   renderTooltip(point, visible, anyVoltage, hx, width) {
-    const timeStr = formatLocalTooltipTime(point.t)
+    const timeStr = formatLocalTooltipTime(point.t, this.timezone)
     const rowsHtml = visible
       .map((s) => {
         if (!isPointValidForSeries(point, s, this.kind, anyVoltage)) return ""

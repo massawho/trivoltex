@@ -1,24 +1,21 @@
-// HiDPI Canvas grouped bar chart for OverviewLive's Hourly Energy Distribution (00 – 23).
+// HiDPI Canvas grouped bar chart for OverviewLive's Energy Delta Distribution.
+// Automatically adapts between:
+// - Hourly grouped bars when active range <= 48 hours
+// - Daily grouped bars when active range > 48 hours
 // Features:
-// - Side-by-side grouped vertical bars per hour (NEVER stacked across meters or import/export)
-// - Bidirectional meters: Exported (Δ ept_g, emerald) and Imported (Δ ept_c, amber)
-// - Unidirectional meters: <device.name> (Δ ept) in matching accent color
-// - Interactive legend pills with inline daily kWh totals to toggle individual series on/off
-// - Exact kWh values per series on bar hover ("—" when no readings existed in that hour)
-// - Cross-chart hour hover sync with DailyPowerChart
+// - Side-by-side grouped vertical bars per slot (NEVER stacked across meters)
+// - Datadog-style click-and-drag brush-to-zoom (`select_range`), Escape cancel, dblclick reset (`reset_range`)
+// - Smart solo-first legend tag selection with `All` reset pill and responsive Y-axis auto-scaling
+// - Cross-chart hover synchronization with DailyPowerChart
 // - Instant light/dark theme redraw via MutationObserver
 
+import {
+  LegendSelection,
+  createBrushController,
+  readCssVar,
+} from "./chart_interactions"
+
 const OVERVIEW_HOVER_EVENT = "trivoltex:overview-hover"
-const HOURS_PER_DAY = 24
-
-function readCssVar(name, fallback) {
-  const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-  return val || fallback
-}
-
-function pad2(n) {
-  return String(n).padStart(2, "0")
-}
 
 function formatKwh(val) {
   if (typeof val !== "number" || Number.isNaN(val)) return "—"
@@ -56,10 +53,17 @@ function formatAxisKwh(val) {
 
 export const HourlyEnergyChart = {
   mounted() {
-    this.hiddenSeries = new Set()
-    this.hoverHour = null
-    this.externalHoverHour = null
-    this.payload = { date: null, timezone: null, viewing_today: false, series: [] }
+    this.legendSelection = new LegendSelection()
+    this.hoverSlotIdx = null
+    this.externalHoverSlotIdx = null
+    this.payload = {
+      from_ms: 0,
+      to_ms: 0,
+      timezone: null,
+      granularity: "hourly",
+      slots: [],
+      series: [],
+    }
     this.i18n = {}
 
     try {
@@ -82,12 +86,17 @@ export const HourlyEnergyChart = {
     this.draw()
 
     this.handleEvent("overview:update", (data) => {
-      if (!data || !data.hourly_chart) return
-      const dateChanged = data.hourly_chart.date !== this.payload.date
-      this.payload = data.hourly_chart
-      if (dateChanged) {
-        this.hoverHour = null
-        this.externalHoverHour = null
+      const nextChart = data && (data.energy_chart || data.hourly_chart)
+      if (!nextChart) return
+      const rangeChanged =
+        nextChart.from_ms !== this.payload.from_ms ||
+        nextChart.to_ms !== this.payload.to_ms ||
+        nextChart.granularity !== this.payload.granularity
+      this.payload = nextChart
+      if (rangeChanged) {
+        this.hoverSlotIdx = null
+        this.externalHoverSlotIdx = null
+        if (this.brush) this.brush.cancel()
       }
       this.syncLegend()
       this.draw()
@@ -96,9 +105,21 @@ export const HourlyEnergyChart = {
     this.onExternalHover = (e) => {
       const detail = e.detail
       if (!detail || detail.sourceId === this.el.id) return
-      const nextHour = typeof detail.hour === "number" ? detail.hour : null
-      if (this.externalHoverHour !== nextHour) {
-        this.externalHoverHour = nextHour
+      if (this.brush && this.brush.isDragging()) return
+
+      const slots = Array.isArray(this.payload.slots) ? this.payload.slots : []
+      let nextIdx = null
+      if (typeof detail.t === "number") {
+        for (let i = 0; i < slots.length; i++) {
+          if (detail.t >= slots[i].start_ms && detail.t < slots[i].end_ms) {
+            nextIdx = i
+            break
+          }
+        }
+      }
+
+      if (this.externalHoverSlotIdx !== nextIdx) {
+        this.externalHoverSlotIdx = nextIdx
         this.draw()
       }
     }
@@ -118,6 +139,7 @@ export const HourlyEnergyChart = {
   },
 
   destroyed() {
+    if (this.brush) this.brush.destroy()
     if (this.onExternalHover) {
       window.removeEventListener(OVERVIEW_HOVER_EVENT, this.onExternalHover)
     }
@@ -139,7 +161,7 @@ export const HourlyEnergyChart = {
     this.canvas.setAttribute("role", "img")
     this.canvas.setAttribute(
       "aria-label",
-      this.i18n.ariaHourly || "Hourly energy distribution grouped bar chart in kilowatt-hours"
+      this.i18n.ariaHourly || "Energy distribution grouped bar chart in kilowatt-hours"
     )
 
     this.tooltipEl = document.createElement("div")
@@ -155,8 +177,34 @@ export const HourlyEnergyChart = {
     this.el.appendChild(this.legendEl)
     this.el.appendChild(this.canvasWrap)
 
-    this.canvas.addEventListener("mousemove", (e) => this.onPointerMove(e.clientX))
-    this.canvas.addEventListener("mouseleave", () => this.clearHover(true))
+    this.brush = createBrushController({
+      canvas: this.canvas,
+      getGeom: () => this.plotGeom,
+      getTimezone: () => this.payload.timezone || undefined,
+      onStateChange: () => {
+        if (this.brush && this.brush.isDragging()) {
+          this.hoverSlotIdx = null
+          this.tooltipEl.classList.add("hidden")
+          this.broadcastHover(null)
+        }
+        this.draw()
+      },
+      onZoom: ({ from, to }) => {
+        this.pushEvent("select_range", { from, to })
+      },
+      onReset: () => {
+        this.pushEvent("reset_range", {})
+      },
+    })
+
+    this.canvas.addEventListener("mousemove", (e) => {
+      if (this.brush && this.brush.isDragging()) return
+      this.onPointerMove(e.clientX)
+    })
+    this.canvas.addEventListener("mouseleave", () => {
+      if (this.brush && this.brush.isDragging()) return
+      this.clearHover(true)
+    })
     this.canvas.addEventListener(
       "touchmove",
       (e) => {
@@ -189,22 +237,23 @@ export const HourlyEnergyChart = {
 
   syncLegend() {
     const series = this.payload.series || []
+    const allTags = series.map((s) => s.id)
+    const tooltipHint = this.legendSelection.tooltipHint(allTags, this.i18n)
+
     this.legendEl.innerHTML = ""
 
     for (const s of series) {
-      const hidden = this.hiddenSeries.has(s.id)
+      const selected = this.legendSelection.isSelected(s.id, allTags)
       const color = this.seriesColor(s)
 
       const btn = document.createElement("button")
       btn.type = "button"
       btn.dataset.seriesId = s.id
-      btn.className =
-        "inline-flex cursor-pointer items-center gap-1.5 rounded border px-2 py-1 text-[11px] font-medium transition-opacity duration-150"
-      btn.style.borderColor = "var(--tv-border)"
-      btn.style.backgroundColor = hidden ? "transparent" : "var(--tv-surface-subtle)"
-      btn.style.color = hidden ? "var(--tv-ink-muted)" : "var(--tv-ink)"
-      btn.style.opacity = hidden ? "0.52" : "1"
-      btn.setAttribute("aria-pressed", String(!hidden))
+      btn.title = tooltipHint
+      btn.className = selected
+        ? "inline-flex cursor-pointer items-center gap-1.5 rounded border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-2 py-1 text-[11px] font-medium text-[var(--tv-ink)] transition-all duration-150 hover:border-[var(--tv-border-strong)]"
+        : "inline-flex cursor-pointer items-center gap-1.5 rounded border border-[var(--tv-border)] bg-transparent px-2 py-1 text-[11px] font-medium text-[var(--tv-ink-muted)] opacity-40 transition-all duration-150 hover:opacity-70"
+      btn.setAttribute("aria-pressed", String(selected))
 
       const swatch = document.createElement("span")
       swatch.className = "inline-block h-2.5 w-2.5 shrink-0 rounded-[2px]"
@@ -220,55 +269,61 @@ export const HourlyEnergyChart = {
       if (typeof s.total_kwh === "number") {
         const valSpan = document.createElement("span")
         valSpan.className = "tv-mono font-semibold"
-        valSpan.style.color = hidden ? "var(--tv-ink-muted)" : "var(--tv-ink-secondary)"
+        valSpan.style.color = selected ? "var(--tv-ink-secondary)" : "var(--tv-ink-muted)"
         valSpan.textContent = formatKwh(s.total_kwh)
         btn.appendChild(valSpan)
       }
 
       btn.addEventListener("click", () => {
-        if (this.hiddenSeries.has(s.id)) {
-          this.hiddenSeries.delete(s.id)
-        } else {
-          this.hiddenSeries.add(s.id)
-        }
+        this.legendSelection.clickTag(s.id, allTags)
         this.syncLegend()
         this.draw()
       })
 
       this.legendEl.appendChild(btn)
     }
+
+    this.legendSelection.appendResetPillIfNeeded(this.legendEl, allTags, this.i18n, () => {
+      this.syncLegend()
+      this.draw()
+    })
   },
 
-  broadcastHover(hour) {
+  broadcastHover(slot) {
     window.dispatchEvent(
       new CustomEvent(OVERVIEW_HOVER_EVENT, {
-        detail: { sourceId: this.el.id, hour },
+        detail: slot
+          ? { sourceId: this.el.id, startMs: slot.start_ms, endMs: slot.end_ms }
+          : { sourceId: this.el.id, startMs: null, endMs: null },
       })
     )
   },
 
   onPointerMove(clientX) {
     if (!this.plotGeom) return
+    const slots = Array.isArray(this.payload.slots) ? this.payload.slots : []
+    if (slots.length === 0) return
+
     const rect = this.canvas.getBoundingClientRect()
     const x = clientX - rect.left
     const { padLeft, plotW } = this.plotGeom
 
     const clamped = Math.max(padLeft, Math.min(padLeft + plotW - 1, x))
-    const hour = Math.max(
+    const idx = Math.max(
       0,
-      Math.min(HOURS_PER_DAY - 1, Math.floor(((clamped - padLeft) / Math.max(plotW, 1)) * HOURS_PER_DAY))
+      Math.min(slots.length - 1, Math.floor(((clamped - padLeft) / Math.max(plotW, 1)) * slots.length))
     )
 
-    if (this.hoverHour !== hour) {
-      this.hoverHour = hour
+    if (this.hoverSlotIdx !== idx) {
+      this.hoverSlotIdx = idx
       this.draw()
     }
-    this.broadcastHover(hour)
+    this.broadcastHover(slots[idx])
   },
 
   clearHover(broadcast = false) {
-    if (this.hoverHour !== null) {
-      this.hoverHour = null
+    if (this.hoverSlotIdx !== null) {
+      this.hoverSlotIdx = null
       this.tooltipEl.classList.add("hidden")
       this.draw()
     }
@@ -302,25 +357,27 @@ export const HourlyEnergyChart = {
     const monoFont = readCssVar("--tv-font-mono", "ui-monospace, monospace")
     const sansFont = readCssVar("--tv-font-sans", "sans-serif")
 
+    const slots = Array.isArray(this.payload.slots) ? this.payload.slots : []
     const allSeries = this.payload.series || []
-    const visible = allSeries.filter((s) => !this.hiddenSeries.has(s.id))
+    const allTags = allSeries.map((s) => s.id)
+    const visible = allSeries.filter((s) => this.legendSelection.isSelected(s.id, allTags))
 
-    if (allSeries.length === 0 || visible.length === 0) {
+    if (allSeries.length === 0 || visible.length === 0 || slots.length === 0) {
       ctx.fillStyle = axisColor
       ctx.font = `12px ${sansFont}`
       ctx.textAlign = "center"
       ctx.textBaseline = "middle"
       const msg =
-        allSeries.length === 0
-          ? this.i18n.emptyNoEnergy || "No energy counter deltas recorded for this day"
-          : this.i18n.allHidden || "All series hidden — click a legend item to display"
+        allSeries.length === 0 || slots.length === 0
+          ? this.i18n.emptyNoEnergy || "No energy counter deltas recorded in this range"
+          : this.i18n.allHidden || "All series hidden — click a legend item or All to display"
       ctx.fillText(msg, width / 2, height / 2)
       this.tooltipEl.classList.add("hidden")
       this.plotGeom = null
       return
     }
 
-    // Domain: max single series bar height across all 24 hours (grouped, NEVER stacked)
+    // Domain: max single series bar height across visible series only (grouped, NEVER stacked)
     let maxVal = 0
     let hasNumeric = false
     for (const s of visible) {
@@ -339,7 +396,7 @@ export const HourlyEnergyChart = {
       ctx.textAlign = "center"
       ctx.textBaseline = "middle"
       ctx.fillText(
-        this.i18n.emptyNoEnergy || "No energy counter deltas recorded for this day",
+        this.i18n.emptyNoEnergy || "No energy counter deltas recorded in this range",
         width / 2,
         height / 2
       )
@@ -356,16 +413,36 @@ export const HourlyEnergyChart = {
     const padBottom = 26
     const plotW = Math.max(width - padLeft - padRight, 40)
     const plotH = Math.max(height - padTop - padBottom, 40)
-    const slotW = plotW / HOURS_PER_DAY
+    const slotCount = slots.length
+    const slotW = plotW / slotCount
+
+    const domainStartMs = slots[0].start_ms
+    const domainEndMs = Math.max(slots[slotCount - 1].end_ms, domainStartMs + 1000)
 
     const yOf = (v) => padTop + plotH - (v / Math.max(domainMax, 1e-6)) * plotH
 
-    this.plotGeom = { padLeft, padRight, padTop, padBottom, plotW, plotH, slotW, yOf }
+    this.plotGeom = {
+      padLeft,
+      padRight,
+      padTop,
+      padBottom,
+      plotW,
+      plotH,
+      slotW,
+      domainStartMs,
+      domainEndMs,
+      yOf,
+    }
 
-    // Highlight hovered hour slot (local hover or synchronized from DailyPowerChart)
-    const activeHour = this.hoverHour !== null ? this.hoverHour : this.externalHoverHour
-    if (activeHour !== null) {
-      const sx = padLeft + activeHour * slotW
+    const isBrushing = this.brush && this.brush.isDragging()
+    const activeSlot = isBrushing
+      ? null
+      : this.hoverSlotIdx !== null
+        ? this.hoverSlotIdx
+        : this.externalHoverSlotIdx
+
+    if (activeSlot !== null && activeSlot >= 0 && activeSlot < slotCount) {
+      const sx = padLeft + activeSlot * slotW
       ctx.fillStyle = hoverBand
       ctx.fillRect(sx, padTop, slotW, plotH)
     }
@@ -389,37 +466,48 @@ export const HourlyEnergyChart = {
       ctx.fillText(formatAxisKwh(val), padLeft - 8, y)
     }
 
-    // X-axis hour labels (00 – 23)
-    const labelStep = width < 480 ? 3 : width < 760 ? 2 : 1
+    // X-axis slot labels (auto-thinned to avoid label overlap at any slot count)
+    const minLabelPx = this.payload.granularity === "daily" ? 44 : 26
+    const maxLabels = Math.max(2, Math.floor(plotW / minLabelPx))
+    const labelStep = Math.max(1, Math.ceil(slotCount / maxLabels))
+
     ctx.font = `11px ${monoFont}`
     ctx.fillStyle = axisColor
     ctx.textAlign = "center"
     ctx.textBaseline = "top"
 
-    for (let h = 0; h < HOURS_PER_DAY; h++) {
-      if (h % labelStep !== 0 && h !== HOURS_PER_DAY - 1) continue
-      const cx = padLeft + (h + 0.5) * slotW
-      ctx.fillText(pad2(h), cx, padTop + plotH + 8)
+    for (let i = 0; i < slotCount; i++) {
+      if (i % labelStep !== 0 && i !== slotCount - 1) continue
+      if (
+        labelStep > 1 &&
+        i === slotCount - 1 &&
+        slotCount > 2 &&
+        (slotCount - 1) % labelStep < labelStep * 0.45
+      ) {
+        continue
+      }
+      const cx = padLeft + (i + 0.5) * slotW
+      ctx.fillText(slots[i].short_label || String(i), cx, padTop + plotH + 8)
     }
 
-    // Draw side-by-side grouped bars for each hour
+    // Side-by-side grouped bars for each slot
     const seriesCount = visible.length
-    const groupPad = Math.max(2, Math.min(6, slotW * 0.14))
+    const groupPad = Math.max(2, Math.min(8, slotW * 0.14))
     const innerW = Math.max(4, slotW - groupPad * 2)
     const barGap = seriesCount > 1 ? Math.min(2, innerW * 0.08) : 0
     const rawBarW = (innerW - barGap * (seriesCount - 1)) / seriesCount
-    const barW = Math.max(2, Math.min(18, rawBarW))
+    const barW = Math.max(2, Math.min(24, rawBarW))
     const actualGroupW = barW * seriesCount + barGap * (seriesCount - 1)
     const baseY = padTop + plotH
 
-    for (let h = 0; h < HOURS_PER_DAY; h++) {
-      const groupStartX = padLeft + h * slotW + (slotW - actualGroupW) / 2
-      const dimmed = activeHour !== null && activeHour !== h
+    for (let i = 0; i < slotCount; i++) {
+      const groupStartX = padLeft + i * slotW + (slotW - actualGroupW) / 2
+      const dimmed = activeSlot !== null && activeSlot !== i
 
       for (let sIdx = 0; sIdx < seriesCount; sIdx++) {
         const s = visible[sIdx]
         const vals = Array.isArray(s.values) ? s.values : []
-        const v = vals[h]
+        const v = vals[i]
         if (typeof v !== "number" || Number.isNaN(v) || v <= 0) continue
 
         const bx = groupStartX + sIdx * (barW + barGap)
@@ -443,30 +531,34 @@ export const HourlyEnergyChart = {
       }
     }
 
-    // Hover tooltip (only when hovering directly on this chart)
-    if (this.hoverHour !== null) {
-      this.renderTooltip(visible, width)
+    // Active brush selection band (suppresses hover tooltip while dragging)
+    if (isBrushing) {
+      this.brush.draw(ctx, this.plotGeom, width)
+      this.tooltipEl.classList.add("hidden")
+      return
+    }
+
+    if (this.hoverSlotIdx !== null && slots[this.hoverSlotIdx]) {
+      this.renderTooltip(slots[this.hoverSlotIdx], this.hoverSlotIdx, visible, width)
     } else {
       this.tooltipEl.classList.add("hidden")
     }
   },
 
-  renderTooltip(visible, width) {
-    const h = this.hoverHour
+  renderTooltip(slot, idx, visible, width) {
     const { padLeft, slotW } = this.plotGeom
-    const slotCenterX = padLeft + (h + 0.5) * slotW
+    const slotCenterX = padLeft + (idx + 0.5) * slotW
 
     this.tooltipEl.innerHTML = ""
 
     const header = document.createElement("div")
     header.className = "tv-mono mb-1.5 border-b border-white/10 pb-1 text-[11px] font-medium text-slate-300"
-    const nextH = h === 23 ? "23:59" : `${pad2(h + 1)}:00`
-    header.textContent = `${pad2(h)}:00 – ${nextH}`
+    header.textContent = slot.full_label || slot.short_label || ""
     this.tooltipEl.appendChild(header)
 
     for (const s of visible) {
       const vals = Array.isArray(s.values) ? s.values : []
-      const v = vals[h]
+      const v = vals[idx]
 
       const line = document.createElement("div")
       line.className = "flex items-center justify-between gap-3 py-0.5 text-[11px]"
