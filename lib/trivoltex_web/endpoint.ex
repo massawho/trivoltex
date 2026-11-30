@@ -33,6 +33,7 @@ defmodule TrivoltexWeb.Endpoint do
     from: :trivoltex,
     gzip: not code_reloading?,
     only: TrivoltexWeb.static_paths(),
+    only_matching: ~w(favicon),
     raise_on_missing_only: code_reloading?
 
   # Code reloading can be explicitly enabled under the
