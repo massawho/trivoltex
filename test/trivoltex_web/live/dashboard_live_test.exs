@@ -52,12 +52,12 @@ defmodule TrivoltexWeb.DashboardLiveTest do
       {:ok, view, _html} = live(conn, ~p"/?device_id=#{device.id}")
 
       assert has_element?(view, "#primary-telemetry-ledger")
-      assert has_element?(view, "#power-direction-badge", "Exporting")
+      assert has_element?(view, "#power-direction-badge", "Exportando")
       assert has_element?(view, "#metric-pt-value", "-1.85")
       assert has_element?(view, "#metric-ept-c")
       assert has_element?(view, "#metric-ept-g")
-      assert has_element?(view, "#metric-energy-net", "Net Export")
-      assert has_element?(view, "#metric-energy-net", "Gen − Con")
+      assert has_element?(view, "#metric-energy-net", "Exportação Líquida")
+      assert has_element?(view, "#metric-energy-net", "Ger − Con")
       assert has_element?(view, "#metric-energy-net", "210.50 kWh")
       refute has_element?(view, "#metric-ept-total")
       assert has_element?(view, "#pft-warning-badge")
@@ -125,7 +125,7 @@ defmodule TrivoltexWeb.DashboardLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/?device_id=#{device.id}")
 
-      assert has_element?(view, "#power-direction-badge", "Importing")
+      assert has_element?(view, "#power-direction-badge", "Importando")
       assert has_element?(view, "#metric-qt", "+640.0 VAr")
       assert has_element?(view, "#metric-ept-total")
       refute has_element?(view, "#metric-ept-c")
@@ -204,7 +204,7 @@ defmodule TrivoltexWeb.DashboardLiveTest do
 
       assert device_id == device_a.id
       assert has_element?(view, "#metric-pt-value", "-2.10")
-      assert has_element?(view, "#power-direction-badge", "Exporting")
+      assert has_element?(view, "#power-direction-badge", "Exportando")
       assert has_element?(view, "#pft-warning-badge")
     end
 
@@ -216,12 +216,12 @@ defmodule TrivoltexWeb.DashboardLiveTest do
         Energy.create_reading(device.ref, %{pt: 600.0, uarms: 127.4, pft: 0.96, freq: 60.0})
 
       {:ok, view, _html} = live(conn, ~p"/?device_id=#{device.id}")
-      assert has_element?(view, "#stream-pause-toggle", "LIVE")
+      assert has_element?(view, "#stream-pause-toggle", "AO VIVO")
       assert has_element?(view, "#metric-pt-value", "600.0")
 
       # Pause stream
       view |> element("#stream-pause-toggle") |> render_click()
-      assert has_element?(view, "#stream-pause-toggle", "PAUSED")
+      assert has_element?(view, "#stream-pause-toggle", "PAUSADO")
       refute has_element?(view, "#paused-buffer-count")
 
       # Incoming readings are ingested in backend but UI remains frozen with buffered count
@@ -236,7 +236,7 @@ defmodule TrivoltexWeb.DashboardLiveTest do
 
       # Resume stream -> immediately refreshes KPIs and reloads full chart series
       view |> element("#stream-pause-toggle") |> render_click()
-      assert has_element?(view, "#stream-pause-toggle", "LIVE")
+      assert has_element?(view, "#stream-pause-toggle", "AO VIVO")
       refute has_element?(view, "#paused-buffer-count")
       assert has_element?(view, "#metric-pt-value", "1.45")
       assert_push_event(view, "telemetry:series", %{device_id: resumed_device_id})

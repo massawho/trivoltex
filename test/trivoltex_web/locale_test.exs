@@ -37,11 +37,13 @@ defmodule TrivoltexWeb.LocaleTest do
 
     test "renders the language switcher in LiveView and switches locale via POST /locale/:locale",
          %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/")
+      {:ok, view, pt_html} = live(conn, ~p"/")
 
       assert has_element?(view, "#locale-switcher")
       assert has_element?(view, "#locale-switch-pt_BR[aria-current='true']")
       assert has_element?(view, "#locale-switch-en[aria-current='false']")
+      assert pt_html =~ "Telemetria"
+      assert pt_html =~ "Nenhum medidor de energia cadastrado"
 
       # Switch to EN while preserving referer path & query params
       conn =
@@ -56,9 +58,11 @@ defmodule TrivoltexWeb.LocaleTest do
       doc = LazyHTML.from_document(html_response(conn, 200))
       assert LazyHTML.attribute(LazyHTML.query(doc, "html"), "lang") == ["en"]
 
-      {:ok, en_view, _html} = live(conn, ~p"/")
+      {:ok, en_view, en_html} = live(conn, ~p"/")
       assert has_element?(en_view, "#locale-switch-en[aria-current='true']")
       assert has_element?(en_view, "#locale-switch-pt_BR[aria-current='false']")
+      assert en_html =~ "Telemetry"
+      assert en_html =~ "No energy meters registered"
 
       # Switch back to PT-BR
       conn = post(conn, ~p"/locale/pt_BR")

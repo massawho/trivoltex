@@ -19,7 +19,7 @@ defmodule TrivoltexWeb.DeviceLiveTest do
     test "lists all devices", %{conn: conn, device: device} do
       {:ok, _index_live, html} = live(conn, ~p"/devices")
 
-      assert html =~ "Listing Devices"
+      assert html =~ "Lista de Dispositivos"
       assert html =~ device.name
     end
 
@@ -28,15 +28,15 @@ defmodule TrivoltexWeb.DeviceLiveTest do
 
       assert {:ok, form_live, _} =
                index_live
-               |> element("a", "New Device")
+               |> element("a", "Novo Dispositivo")
                |> render_click()
                |> follow_redirect(conn, ~p"/devices/new")
 
-      assert render(form_live) =~ "New Device"
+      assert render(form_live) =~ "Novo Dispositivo"
 
       assert form_live
              |> form("#device-form", device: @invalid_attrs)
-             |> render_change() =~ "can&#39;t be blank"
+             |> render_change() =~ "não pode ficar em branco"
 
       assert {:ok, index_live, _html} =
                form_live
@@ -45,7 +45,7 @@ defmodule TrivoltexWeb.DeviceLiveTest do
                |> follow_redirect(conn, ~p"/devices")
 
       html = render(index_live)
-      assert html =~ "Device created successfully"
+      assert html =~ "Dispositivo cadastrado com sucesso"
       assert html =~ "some name"
     end
 
@@ -54,15 +54,15 @@ defmodule TrivoltexWeb.DeviceLiveTest do
 
       assert {:ok, form_live, _html} =
                index_live
-               |> element("#devices-#{device.id} a", "Edit")
+               |> element("#devices-#{device.id} a", "Editar")
                |> render_click()
                |> follow_redirect(conn, ~p"/devices/#{device}/edit")
 
-      assert render(form_live) =~ "Edit Device"
+      assert render(form_live) =~ "Editar Dispositivo"
 
       assert form_live
              |> form("#device-form", device: @invalid_attrs)
-             |> render_change() =~ "can&#39;t be blank"
+             |> render_change() =~ "não pode ficar em branco"
 
       assert {:ok, index_live, _html} =
                form_live
@@ -71,14 +71,14 @@ defmodule TrivoltexWeb.DeviceLiveTest do
                |> follow_redirect(conn, ~p"/devices")
 
       html = render(index_live)
-      assert html =~ "Device updated successfully"
+      assert html =~ "Dispositivo atualizado com sucesso"
       assert html =~ "some updated name"
     end
 
     test "deletes device in listing", %{conn: conn, device: device} do
       {:ok, index_live, _html} = live(conn, ~p"/devices")
 
-      assert index_live |> element("#devices-#{device.id} a", "Delete") |> render_click()
+      assert index_live |> element("#devices-#{device.id} a", "Excluir") |> render_click()
       refute has_element?(index_live, "#devices-#{device.id}")
     end
   end
@@ -89,7 +89,7 @@ defmodule TrivoltexWeb.DeviceLiveTest do
     test "displays device", %{conn: conn, device: device} do
       {:ok, _show_live, html} = live(conn, ~p"/devices/#{device}")
 
-      assert html =~ "Show Device"
+      assert html =~ "Detalhes do Dispositivo"
       assert html =~ device.name
     end
 
@@ -98,15 +98,15 @@ defmodule TrivoltexWeb.DeviceLiveTest do
 
       assert {:ok, form_live, _} =
                show_live
-               |> element("a", "Edit")
+               |> element("a", "Editar")
                |> render_click()
                |> follow_redirect(conn, ~p"/devices/#{device}/edit?return_to=show")
 
-      assert render(form_live) =~ "Edit Device"
+      assert render(form_live) =~ "Editar Dispositivo"
 
       assert form_live
              |> form("#device-form", device: @invalid_attrs)
-             |> render_change() =~ "can&#39;t be blank"
+             |> render_change() =~ "não pode ficar em branco"
 
       assert {:ok, show_live, _html} =
                form_live
@@ -115,7 +115,7 @@ defmodule TrivoltexWeb.DeviceLiveTest do
                |> follow_redirect(conn, ~p"/devices/#{device}")
 
       html = render(show_live)
-      assert html =~ "Device updated successfully"
+      assert html =~ "Dispositivo atualizado com sucesso"
       assert html =~ "some updated name"
     end
   end
