@@ -1,6 +1,6 @@
-# Surface Brief: Real-Time Telemetry Dashboard (`/`)
+# Surface Brief: Real-Time Telemetry Dashboard (`/telemetry`)
 
-- **Target:** `lib/trivoltex_web/live/dashboard_live.ex` (`DashboardLive`, routed at `/`)
+- **Target:** `lib/trivoltex_web/live/dashboard_live.ex` (`DashboardLive`, routed at `/telemetry`)
 - **Mode:** Operate
 - **Audience & Task:** Facility and electrical engineers monitoring real-time meter telemetry, diagnosing phase imbalance or low power factor (`< 0.92`), tracking import/export power flow, and inspecting optional diagnostic registers on demand.
 - **Constraints:** Pure Tailwind CSS (no DaisyUI); strictly data-driven from non-nil `Reading` fields; system-default light/dark theme with manual toggle; `?device_id` + `?window` URL state; PubSub `"readings:new"` real-time streaming; `phx-hook` + `phx-update="ignore"` chart append without reset.

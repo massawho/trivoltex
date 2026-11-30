@@ -29,7 +29,7 @@ Strictly data-driven and hardware-agnostic telemetry: the interface never branch
 ## Capabilities and Constraints
 
 - 41 nullable float electrical metrics on `readings`: active power (`pa..pt`), reactive power (`qa..qt`), apparent power (`sa..st`), RMS voltage (`uarms..ucrms`), RMS current (`iarms..itrms`), power factor (`pfa..pft`), phase angles (`pga..pgc`), grid frequency (`freq`), active/reactive cumulative energy (`epa..eqt`), line-to-line angles (`yuaub..yubuc`), internal temperature (`tpsd`), and bidirectional energy totals (`ept_g`, `ept_c`).
-- Primary route: `/` (`DashboardLive`), with `/devices` CRUD preserved and linked from the shared header navigation.
+- Primary route: `/` (`OverviewLive`), with real-time per-meter telemetry at `/telemetry` (`DashboardLive`) and `/devices` CRUD preserved and linked from the shared header navigation.
 - Pure Tailwind CSS without DaisyUI component presets.
 - Historical trend windows selectable across `15m`, `1h`, `6h`, and `24h`.
 - Inactive phases (`nil` or RMS voltage `< 5.0V`) de-emphasized or collapsed; empty secondary diagnostic groups hidden automatically.

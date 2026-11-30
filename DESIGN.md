@@ -202,7 +202,13 @@ Surfaces are flat by default and establish structure through `1px` hairline bord
 ## Components
 
 ### Navigation Rail
-Committed dark-slate `56px` sticky bar carrying the dual-sine-wave Trivoltex brand emblem, `Telemetry` and `Devices` links, and a 3-way `System / Light / Dark` theme segmented toggle. Below `640px`, navigation link icons hide to preserve generous clearance at `390px`.
+Committed dark-slate `56px` sticky bar carrying the dual-sine-wave Trivoltex brand emblem, `Overview` (`/`), `Telemetry` (`/telemetry`), and `Devices` (`/devices`) links, the PT-BR/EN locale switcher, and a 3-way `System / Light / Dark` theme segmented toggle. Below `640px`, the wordmark text and link icons hide and controls compact to preserve clear horizontal breathing room at `390px`.
+
+### Combined Daily Overview (`/`)
+Wiring-agnostic multi-meter daily ledger comparing all active meters over one local calendar day (`00:00`–`23:59`, timezone-accurate via `OverviewTimezone` hook with `America/Sao_Paulo` fallback):
+- **Date & Live Control Bar:** Sticky bar with `Prev` / `<input type="date">` / `Next` stepper, quick `Today` button synced to `?date=YYYY-MM-DD`, active meter count, timezone chip, and `LIVE` (debounced PubSub `"readings:new"`) vs. `HISTORICAL` indicator.
+- **Daily Summary Strip:** Per-meter flat hairline cards—never summing or subtracting across meters—showing `Exported Today` (`Δ ept_g`, emerald), `Imported Today` (`Δ ept_c`, amber), `Net Grid Balance` (`|Δ ept_g − Δ ept_c|` with `Net Export` / `Net Import` badge), and unidirectional `<device.name> Today` (`Δ ept`) using scalable load-meter accent tokens (`--tv-meter-0` through `--tv-meter-5`: Sky, Indigo, Violet, Cyan, Fuchsia, Rose).
+- **Daily Power Distribution (`DailyPowerChart`) & Hourly Energy Distribution (`HourlyEnergyChart`):** Paired HiDPI Canvas hooks (`phx-update="ignore"`) with synchronized cross-chart hour hover highlights, interactive per-series legend toggles, nice engineering Y-axis ticks passing cleanly through `0 W`, zero-crossed emerald/amber bidirectional shading, and side-by-side non-stacked hourly `kWh` counter-delta bars.
 
 ### Searchable Device Switcher
 Trigger button showing active meter pulse dot (green when live, amber when paused), name, `ref` chip, and `/` keyboard shortcut hint. Clicking or pressing `/` or `Cmd/Ctrl+K` opens a centered top-layer dialog (`max-w-[480px]`, backdrop dim) backed by server-side `ilike` search and a bounded 50-item LiveView stream with `Load more` pagination.
