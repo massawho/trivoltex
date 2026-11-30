@@ -44,14 +44,40 @@ RUN mix local.hex 2.6.0 --force && \
 
 CMD ["mix", "phx.server"]
 
+# ── Assets ─────────────────────────────────────────────────────────────────────
+# Built natively on $BUILDPLATFORM because Tailwind CSS v4 does not ship a
+# linux/arm/v7 standalone binary, and compiled static assets are arch-agnostic.
+FROM --platform=$BUILDPLATFORM elixir:1.20-otp-29-slim AS assets
+
+WORKDIR /app
+
+ENV MIX_ENV=prod
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git curl make gcc unzip ca-certificates && \
+    mix local.hex 2.6.0 --force && \
+    mix local.rebar --force && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY mix.exs mix.lock ./
+RUN HEX_HTTP_CONCURRENCY=1 HEX_HTTP_TIMEOUT=120 mix deps.get --only prod
+
+COPY config/config.exs config/prod.exs config/
+RUN mix deps.compile
+
+COPY . .
+
+RUN mix compile && mix assets.deploy
+
 # ── Mix release ────────────────────────────────────────────────────────────────
 FROM deps AS release
 
 ENV MIX_ENV=prod
 
 COPY . .
+COPY --from=assets /app/priv/static priv/static
 
-RUN mix compile && mix assets.deploy && mix release
+RUN mix compile && mix release
 
 # ── Prepare release image ──────────────────────────────────────────────────────
 FROM debian:trixie-slim AS app
