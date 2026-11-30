@@ -1,0 +1,235 @@
+defmodule TrivoltexWeb.DashboardLiveTest do
+  use TrivoltexWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+  import Trivoltex.EnergyFixtures
+
+  alias Trivoltex.Energy
+
+  describe "empty and standby states" do
+    test "renders empty fleet guidance when no devices exist", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, "#empty-fleet-state")
+      refute has_element?(view, "#primary-telemetry-ledger")
+    end
+
+    test "renders waiting state when selected device has no readings yet", %{conn: conn} do
+      device = device_fixture(%{name: "Main Panel", ref: "MP-01"})
+
+      {:ok, view, _html} = live(conn, ~p"/?device_id=#{device.id}")
+
+      assert has_element?(view, "#waiting-for-readings-state")
+      assert render(view) =~ "Main Panel"
+      assert render(view) =~ "MP-01"
+    end
+  end
+
+  describe "data-driven electrical rendering & progressive disclosure" do
+    test "adapts dynamically to bidirectional meters with sparse registers and inactive phases",
+         %{
+           conn: conn
+         } do
+      device = device_fixture(%{name: "Solar Inverter Meter", ref: "SOL-01"})
+
+      {:ok, _reading} =
+        Energy.create_reading(device.ref, %{
+          pt: -1850.0,
+          pa: -1850.0,
+          pb: 0.0,
+          pc: nil,
+          uarms: 221.5,
+          ubrms: 1.2,
+          ucrms: nil,
+          iarms: 8.4,
+          pfa: 0.89,
+          pft: 0.89,
+          freq: 60.01,
+          ept_c: 310.4,
+          ept_g: 520.9
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/?device_id=#{device.id}")
+
+      assert has_element?(view, "#primary-telemetry-ledger")
+      assert has_element?(view, "#power-direction-badge", "Exporting")
+      assert has_element?(view, "#metric-pt-value", "-1.85")
+      assert has_element?(view, "#metric-ept-c")
+      assert has_element?(view, "#metric-ept-g")
+      refute has_element?(view, "#metric-ept-total")
+      assert has_element?(view, "#pft-warning-badge")
+
+      # Unreported optional fields are hidden cleanly
+      refute has_element?(view, "#metric-tpsd")
+      refute has_element?(view, "#metric-st")
+      refute has_element?(view, "#metric-itrms")
+
+      # Active vs inactive phase handling
+      assert has_element?(view, "#phase-row-a")
+      refute has_element?(view, "#phase-row-b")
+      refute has_element?(view, "#phase-row-c")
+      assert has_element?(view, "#inactive-phases-bar")
+      assert has_element?(view, "#inactive-phase-chip-b")
+      assert has_element?(view, "#inactive-phase-chip-c")
+
+      # Inspect raw inactive details on demand
+      refute has_element?(view, "#inactive-phases-details")
+      view |> element("#toggle-inactive-phases-btn") |> render_click()
+      assert has_element?(view, "#inactive-phases-details")
+
+      # All secondary registers are nil -> entire section hidden
+      refute has_element?(view, "#engineering-registers-section")
+    end
+
+    test "falls back to ept, shows tpsd, and discloses only populated secondary register groups",
+         %{conn: conn} do
+      device = device_fixture(%{name: "Factory Feeder A", ref: "FAC-01"})
+
+      {:ok, _reading} =
+        Energy.create_reading(device.ref, %{
+          pt: 4200.0,
+          qt: 640.0,
+          st: 4250.0,
+          pa: 1400.0,
+          pb: 1420.0,
+          pc: 1380.0,
+          uarms: 220.1,
+          ubrms: 220.8,
+          ucrms: 219.9,
+          iarms: 6.4,
+          ibrms: 6.5,
+          icrms: 6.3,
+          itrms: 19.2,
+          pfa: 0.98,
+          pfb: 0.98,
+          pfc: 0.99,
+          pft: 0.98,
+          freq: 59.98,
+          tpsd: 38.4,
+          ept: 12_450.75,
+          epa: 4150.25,
+          yuaub: 120.0,
+          yuauc: 240.0,
+          yubuc: 120.0
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/?device_id=#{device.id}")
+
+      assert has_element?(view, "#power-direction-badge", "Importing")
+      assert has_element?(view, "#metric-ept-total")
+      refute has_element?(view, "#metric-ept-c")
+      refute has_element?(view, "#pft-warning-badge")
+      assert has_element?(view, "#metric-tpsd")
+      assert has_element?(view, "#metric-st")
+      assert has_element?(view, "#metric-itrms")
+
+      # All 3 phases active -> no inactive bar
+      assert has_element?(view, "#phase-row-a")
+      assert has_element?(view, "#phase-row-b")
+      assert has_element?(view, "#phase-row-c")
+      refute has_element?(view, "#inactive-phases-bar")
+
+      # Secondary registers collapsed by default, only populated groups shown when opened
+      assert has_element?(view, "#engineering-registers-section")
+      refute has_element?(view, "#engineering-registers-panel")
+
+      view |> element("#engineering-registers-toggle") |> render_click()
+
+      assert has_element?(view, "#engineering-registers-panel")
+      refute has_element?(view, "#register-group-phase-angles")
+      assert has_element?(view, "#register-group-line-angles")
+      assert has_element?(view, "#register-group-phase-energy")
+    end
+  end
+
+  describe "real-time PubSub streaming and chart hook updates" do
+    test "updates metrics in place and pushes telemetry:append only for the selected device", %{
+      conn: conn
+    } do
+      device_a = device_fixture(%{name: "Meter A", ref: "M-A"})
+      device_b = device_fixture(%{name: "Meter B", ref: "M-B"})
+
+      {:ok, _initial} =
+        Energy.create_reading(device_a.ref, %{pt: 500.0, uarms: 220.0, pft: 0.97, freq: 60.0})
+
+      {:ok, view, _html} = live(conn, ~p"/?device_id=#{device_a.id}")
+
+      assert has_element?(
+               view,
+               "#power-trend-chart[phx-hook='TelemetryChart'][phx-update='ignore']"
+             )
+
+      assert has_element?(
+               view,
+               "#voltage-trend-chart[phx-hook='TelemetryChart'][phx-update='ignore']"
+             )
+
+      assert has_element?(view, "#metric-pt-value", "500.0")
+
+      # Reading for unselected device should be ignored
+      {:ok, _other} = Energy.create_reading(device_b.ref, %{pt: 9999.0, uarms: 230.0})
+      assert has_element?(view, "#metric-pt-value", "500.0")
+
+      # Reading for selected device updates in place and pushes incremental chart append
+      {:ok, _live_reading} =
+        Energy.create_reading(device_a.ref, %{pt: -2100.0, uarms: 222.3, pft: 0.85, freq: 60.02})
+
+      assert_push_event(view, "telemetry:append", %{
+        device_id: device_id,
+        point: %{pt: -2100.0, uarms: 222.3}
+      })
+
+      assert device_id == device_a.id
+      assert has_element?(view, "#metric-pt-value", "-2.10")
+      assert has_element?(view, "#power-direction-badge", "Exporting")
+      assert has_element?(view, "#pft-warning-badge")
+    end
+  end
+
+  describe "scalable device switcher and URL sync" do
+    test "searches across many devices, switches device, and syncs ?device_id and ?window", %{
+      conn: conn
+    } do
+      devices =
+        for idx <- 1..55 do
+          padded = String.pad_leading(Integer.to_string(idx), 3, "0")
+          device_fixture(%{name: "Panel #{padded}", ref: "PNL-#{padded}"})
+        end
+
+      target = Enum.find(devices, &(&1.ref == "PNL-054"))
+      {:ok, _r} = Energy.create_reading(target.ref, %{pt: 780.0, uarms: 220.0, freq: 60.0})
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      # Open switcher -> bounded to 50 initially with load more button
+      view |> element("#device-switcher-trigger") |> render_click()
+      assert has_element?(view, "#device-switcher-panel")
+      assert has_element?(view, "#device-switcher-load-more")
+
+      # Search narrows immediately to matching meter
+      view
+      |> form("#device-search-form", search: %{q: "PNL-054"})
+      |> render_change()
+
+      assert has_element?(view, "#switcher_devices-#{target.id}")
+      refute has_element?(view, "#device-switcher-load-more")
+
+      # Selecting device patches URL and loads its telemetry
+      view |> element("#switcher_devices-#{target.id}") |> render_click()
+      assert_patched(view, ~p"/?#{[device_id: target.id, window: "1h"]}")
+      assert has_element?(view, "#metric-pt-value", "780.0")
+
+      # Switching window patches URL and pushes telemetry:series
+      view |> element("#window-btn-6h") |> render_click()
+      assert_patched(view, ~p"/?#{[device_id: target.id, window: "6h"]}")
+      assert_push_event(view, "telemetry:series", %{window_seconds: 21_600})
+    end
+
+    test "recovers gracefully when ?device_id is invalid", %{conn: conn} do
+      device = device_fixture(%{name: "Fallback Meter", ref: "FB-01"})
+
+      {:ok, view, _html} = live(conn, ~p"/?device_id=not-a-uuid")
+      assert render(view) =~ device.name
+    end
+  end
+end

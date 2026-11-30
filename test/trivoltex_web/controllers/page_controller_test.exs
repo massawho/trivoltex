@@ -1,8 +1,8 @@
 defmodule TrivoltexWeb.PageControllerTest do
   use TrivoltexWeb.ConnCase
 
-  test "GET /", %{conn: conn} do
+  test "GET / renders the telemetry dashboard", %{conn: conn} do
     conn = get(conn, ~p"/")
-    assert html_response(conn, 200) =~ "Peace of mind from prototype to production"
+    assert html_response(conn, 200) =~ "Trivoltex"
   end
 end
