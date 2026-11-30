@@ -261,18 +261,24 @@ defmodule Trivoltex.Energy.Telemetry do
         ]
       },
       %{
-        id: "phase-energy",
-        title: "Per-Phase Cumulative Energy",
-        description: "Active (kWh) and reactive (kVArh) channel accumulators",
+        id: "phase-active-energy",
+        title: "Per-Phase Active Energy",
+        description: "Per-phase active energy accumulators",
         registers: [
           register("epa", "Phase A Active", reading.epa, "kWh", 2),
           register("epb", "Phase B Active", reading.epb, "kWh", 2),
-          register("epc", "Phase C Active", reading.epc, "kWh", 2),
-          register("ept", "Total Active", reading.ept, "kWh", 2),
-          register("eqa", "Phase A Reactive", reading.eqa, "kVArh", 2),
-          register("eqb", "Phase B Reactive", reading.eqb, "kVArh", 2),
-          register("eqc", "Phase C Reactive", reading.eqc, "kVArh", 2),
-          register("eqt", "Total Reactive", reading.eqt, "kVArh", 2)
+          register("epc", "Phase C Active", reading.epc, "kWh", 2)
+        ]
+      },
+      %{
+        id: "reactive-energy",
+        title: "Reactive Energy",
+        description: "Per-phase and total reactive energy accumulators",
+        registers: [
+          register("eqa", "Phase A Reactive", reading.eqa, "kvarh", 2),
+          register("eqb", "Phase B Reactive", reading.eqb, "kvarh", 2),
+          register("eqc", "Phase C Reactive", reading.eqc, "kvarh", 2),
+          register("eqt", "Total Reactive", reading.eqt, "kvarh", 2)
         ]
       }
     ]

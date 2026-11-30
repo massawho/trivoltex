@@ -33,7 +33,7 @@ defmodule TrivoltexWeb.DashboardLive do
       |> assign(:switcher_shown_count, length(devices))
       |> assign(:switcher_total_count, total_devices)
       |> assign(:fleet_total_count, total_devices)
-      |> assign(:show_registers, false)
+      |> assign(:diagnostics_open, false)
       |> assign(:show_inactive_phases, false)
       |> assign_telemetry_projections(nil)
       |> stream(:switcher_devices, devices, reset: true)
@@ -52,9 +52,11 @@ defmodule TrivoltexWeb.DashboardLive do
     prev_window = socket.assigns.window
     next_device_id = selected_device && selected_device.id
 
+    device_changed? = prev_device_id != next_device_id
+
     reloading_series? =
       not socket.assigns.has_series_loaded? or
-        prev_device_id != next_device_id or
+        device_changed? or
         prev_window != window
 
     socket =
@@ -62,8 +64,10 @@ defmodule TrivoltexWeb.DashboardLive do
       |> assign(:selected_device, selected_device)
       |> assign(:window, window)
       |> assign(:device_switcher_open, false)
+      |> assign(:diagnostics_open, if(device_changed?, do: false, else: socket.assigns.diagnostics_open))
       |> assign(:page_title, page_title_for(selected_device))
       |> maybe_load_device_telemetry(selected_device, window, reloading_series?)
+      |> maybe_close_empty_diagnostics()
       |> maybe_sync_url(selected_device, window, needs_url_sync?, params)
 
     {:noreply, socket}
@@ -81,7 +85,9 @@ defmodule TrivoltexWeb.DashboardLive do
 
     socket =
       if next_open do
-        refresh_device_stream(socket, socket.assigns.device_search, @switcher_page_size)
+        socket
+        |> assign(:diagnostics_open, false)
+        |> refresh_device_stream(socket.assigns.device_search, @switcher_page_size)
         |> assign(:device_switcher_open, true)
       else
         assign(socket, :device_switcher_open, false)
@@ -122,8 +128,27 @@ defmodule TrivoltexWeb.DashboardLive do
     end
   end
 
-  def handle_event("toggle_registers", _params, socket) do
-    {:noreply, assign(socket, :show_registers, not socket.assigns.show_registers)}
+  def handle_event("toggle_diagnostics", _params, socket) do
+    next_open =
+      if socket.assigns.secondary_groups == [] do
+        false
+      else
+        not socket.assigns.diagnostics_open
+      end
+
+    socket =
+      socket
+      |> assign(:diagnostics_open, next_open)
+      |> assign(
+        :device_switcher_open,
+        if(next_open, do: false, else: socket.assigns.device_switcher_open)
+      )
+
+    {:noreply, socket}
+  end
+
+  def handle_event("close_diagnostics", _params, socket) do
+    {:noreply, assign(socket, :diagnostics_open, false)}
   end
 
   def handle_event("toggle_inactive_phases", _params, socket) do
@@ -140,12 +165,21 @@ defmodule TrivoltexWeb.DashboardLive do
           socket
           |> assign(:latest_reading, reading)
           |> assign_telemetry_projections(reading)
+          |> maybe_close_empty_diagnostics()
           |> push_event("telemetry:append", %{device_id: device_id, point: point})
 
         {:noreply, socket}
 
       _ ->
         {:noreply, socket}
+    end
+  end
+
+  defp maybe_close_empty_diagnostics(socket) do
+    if socket.assigns.secondary_groups == [] do
+      assign(socket, :diagnostics_open, false)
+    else
+      socket
     end
   end
 
@@ -439,7 +473,7 @@ defmodule TrivoltexWeb.DashboardLive do
             <% end %>
           </div>
 
-          <div class="flex flex-wrap items-center gap-3">
+          <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
             <%!-- Time Window Selector --%>
             <div
               id="window-selector"
@@ -465,6 +499,34 @@ defmodule TrivoltexWeb.DashboardLive do
                 {w.label}
               </button>
             </div>
+
+            <%!-- Diagnostics Slide-Over Drawer Trigger (auto-hidden when all diagnostic registers are nil) --%>
+            <button
+              :if={@secondary_groups != []}
+              type="button"
+              id="diagnostics-drawer-trigger"
+              phx-click="toggle_diagnostics"
+              aria-haspopup="dialog"
+              aria-expanded={to_string(@diagnostics_open)}
+              class={[
+                "inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors duration-150",
+                if(@diagnostics_open,
+                  do:
+                    "border-[var(--tv-accent)] bg-[var(--tv-accent-soft)] text-[var(--tv-accent-ink)]",
+                  else:
+                    "border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] text-[var(--tv-ink-secondary)] hover:border-[var(--tv-border-strong)] hover:bg-[var(--tv-surface-hover)] hover:text-[var(--tv-ink)]"
+                )
+              ]}
+            >
+              <.icon name="hero-adjustments-horizontal-micro" class="size-3.5 shrink-0" />
+              <span>Diagnostics</span>
+              <span
+                id="diagnostics-group-count"
+                class="tv-mono rounded bg-[var(--tv-surface)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--tv-ink-secondary)] border border-[var(--tv-border)]"
+              >
+                {length(@secondary_groups)}
+              </span>
+            </button>
 
             <%!-- Last Reading Heartbeat --%>
             <div
@@ -1140,85 +1202,98 @@ defmodule TrivoltexWeb.DashboardLive do
               <% end %>
             </section>
 
-            <%!-- Secondary Engineering Registers (Progressive Disclosure, auto-hidden when all nil) --%>
-            <section
-              :if={@secondary_groups != []}
-              id="engineering-registers-section"
-              aria-label="Secondary engineering registers"
-              class="overflow-hidden rounded-lg border border-[var(--tv-border)] bg-[var(--tv-surface)]"
-            >
-              <button
-                type="button"
-                id="engineering-registers-toggle"
-                phx-click="toggle_registers"
-                aria-expanded={to_string(@show_registers)}
-                class="flex w-full cursor-pointer items-center justify-between gap-4 px-5 py-3.5 text-left transition-colors duration-150 hover:bg-[var(--tv-surface-subtle)]/60"
-              >
-                <div class="flex flex-wrap items-center gap-3">
-                  <h2 class="text-sm font-semibold text-[var(--tv-ink)]">Engineering Registers</h2>
-                  <span class="tv-mono rounded border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--tv-ink-secondary)]">
-                    {length(@secondary_groups)}
-                    {if(length(@secondary_groups) == 1, do: "group", else: "groups")} · {@secondary_register_count} registers
-                  </span>
-                </div>
-                <span class="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--tv-ink-secondary)]">
-                  <span>{if(@show_registers, do: "Hide", else: "Inspect")}</span>
-                  <.icon
-                    name="hero-chevron-down-micro"
-                    class={[
-                      "size-4 transition-transform duration-150",
-                      @show_registers && "rotate-180"
-                    ]}
-                  />
-                </span>
-              </button>
-
+            <%!-- Right-Hand Slide-Over Engineering Diagnostics Drawer --%>
+            <%= if @diagnostics_open and @secondary_groups != [] do %>
               <div
-                :if={@show_registers}
-                id="engineering-registers-panel"
-                class="divide-y divide-[var(--tv-border)] border-t border-[var(--tv-border)]"
+                id="diagnostics-drawer-backdrop"
+                phx-click="close_diagnostics"
+                class="fixed inset-0 z-50 bg-black/35 backdrop-blur-[1px]"
+              />
+              <aside
+                id="diagnostics-drawer"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Engineering diagnostics registers"
+                phx-window-keydown="close_diagnostics"
+                phx-key="Escape"
+                class="fixed inset-y-0 right-0 z-50 flex w-full max-w-[440px] flex-col border-l border-[var(--tv-border-strong)] bg-[var(--tv-surface)] shadow-2xl"
               >
-                <div
-                  :for={group <- @secondary_groups}
-                  id={"register-group-#{group.id}"}
-                  class="px-5 py-4"
-                >
-                  <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                    <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--tv-ink-secondary)]">
-                      {group.title}
-                    </h3>
-                    <span class="text-xs text-[var(--tv-ink-muted)]">{group.description}</span>
+                <div class="flex items-start justify-between gap-3 border-b border-[var(--tv-border)] px-5 py-4">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <h2 class="text-sm font-semibold text-[var(--tv-ink)]">
+                        Engineering Diagnostics
+                      </h2>
+                      <span class="tv-mono rounded border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--tv-ink-secondary)]">
+                        {@secondary_register_count} registers
+                      </span>
+                    </div>
+                    <p class="mt-0.5 truncate text-xs text-[var(--tv-ink-muted)]">
+                      {@selected_device.name} · <span class="tv-mono">{@selected_device.ref}</span>
+                    </p>
                   </div>
 
-                  <dl class="grid grid-cols-2 gap-x-6 gap-y-2.5 sm:grid-cols-3 lg:grid-cols-4">
-                    <div
-                      :for={reg <- group.registers}
-                      id={"register-#{reg.code}"}
-                      class="flex items-baseline justify-between gap-2 border-b border-[var(--tv-border)]/70 pb-1.5"
-                    >
-                      <dt class="min-w-0 truncate text-xs text-[var(--tv-ink-secondary)]">
-                        <span>{reg.label}</span>
-                        <span class="tv-mono ml-1 text-[10px] text-[var(--tv-ink-muted)]">
-                          {reg.code}
-                        </span>
-                      </dt>
-                      <dd class={[
-                        "tv-mono shrink-0 text-xs font-semibold",
-                        if(is_nil(reg.value),
-                          do: "text-[var(--tv-ink-muted)]",
-                          else: "text-[var(--tv-ink)]"
-                        )
-                      ]}>
-                        {if(is_nil(reg.value),
-                          do: "—",
-                          else: "#{Telemetry.format_number(reg.value, reg.decimals)} #{reg.unit}"
-                        )}
-                      </dd>
-                    </div>
-                  </dl>
+                  <button
+                    type="button"
+                    id="diagnostics-drawer-close"
+                    phx-click="close_diagnostics"
+                    aria-label="Close diagnostics drawer"
+                    class="cursor-pointer rounded-md p-1.5 text-[var(--tv-ink-muted)] transition-colors hover:bg-[var(--tv-surface-subtle)] hover:text-[var(--tv-ink)]"
+                  >
+                    <.icon name="hero-x-mark-micro" class="size-4" />
+                  </button>
                 </div>
-              </div>
-            </section>
+
+                <div class="flex-1 divide-y divide-[var(--tv-border)] overflow-y-auto">
+                  <section
+                    :for={group <- @secondary_groups}
+                    id={"register-group-#{group.id}"}
+                    class="px-5 py-4"
+                  >
+                    <div class="mb-2.5 flex items-baseline justify-between gap-2">
+                      <h3 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--tv-ink-secondary)]">
+                        {group.title}
+                      </h3>
+                      <span class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">
+                        {group.populated_count}/{length(group.registers)}
+                      </span>
+                    </div>
+
+                    <dl class="divide-y divide-[var(--tv-border)]/70 rounded-md border border-[var(--tv-border)] bg-[var(--tv-canvas)]/45">
+                      <div
+                        :for={reg <- group.registers}
+                        id={"register-#{reg.code}"}
+                        class="flex items-center justify-between gap-3 px-3 py-2 text-xs"
+                      >
+                        <dt class="flex min-w-0 items-baseline gap-1.5 text-[var(--tv-ink-secondary)]">
+                          <span class="truncate">{reg.label}</span>
+                          <span class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">
+                            {reg.code}
+                          </span>
+                        </dt>
+                        <dd class={[
+                          "tv-mono shrink-0 font-semibold",
+                          if(is_nil(reg.value),
+                            do: "text-[var(--tv-ink-muted)]",
+                            else: "text-[var(--tv-ink)]"
+                          )
+                        ]}>
+                          {if(is_nil(reg.value),
+                            do: "—",
+                            else: "#{Telemetry.format_number(reg.value, reg.decimals)} #{reg.unit}"
+                          )}
+                        </dd>
+                      </div>
+                    </dl>
+                  </section>
+                </div>
+
+                <div class="flex items-center justify-between border-t border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-5 py-2.5 text-[11px] text-[var(--tv-ink-muted)]">
+                  <span>Empty register groups hidden automatically</span>
+                  <span class="tv-mono">ESC to close</span>
+                </div>
+              </aside>
+            <% end %>
         <% end %>
       </div>
     </Layouts.app>

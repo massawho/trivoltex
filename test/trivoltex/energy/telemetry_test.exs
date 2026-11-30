@@ -112,6 +112,27 @@ defmodule Trivoltex.Energy.TelemetryTest do
       assert hd(groups).populated_count == 2
     end
 
+    test "separates per-phase active energy and reactive energy into distinct diagnostic groups" do
+      reading = %Reading{
+        pga: 12.5,
+        epa: 410.0,
+        eqa: 25.0,
+        eqt: 75.0
+      }
+
+      groups = Telemetry.secondary_groups(reading)
+
+      assert Enum.map(groups, & &1.id) == [
+               "phase-angles",
+               "phase-active-energy",
+               "reactive-energy"
+             ]
+
+      reactive_group = Enum.find(groups, &(&1.id == "reactive-energy"))
+      assert reactive_group.populated_count == 2
+      assert Enum.all?(reactive_group.registers, &(&1.unit == "kvarh"))
+    end
+
     test "returns empty list when all secondary registers are nil" do
       assert Telemetry.secondary_groups(%Reading{pt: 120.0, uarms: 220.0}) == []
     end

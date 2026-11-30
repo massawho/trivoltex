@@ -82,11 +82,12 @@ defmodule TrivoltexWeb.DashboardLiveTest do
       view |> element("#toggle-inactive-phases-btn") |> render_click()
       assert has_element?(view, "#inactive-phases-details")
 
-      # All secondary registers are nil -> entire section hidden
-      refute has_element?(view, "#engineering-registers-section")
+      # All secondary diagnostic registers are nil -> Diagnostics button and drawer hidden
+      refute has_element?(view, "#diagnostics-drawer-trigger")
+      refute has_element?(view, "#diagnostics-drawer")
     end
 
-    test "falls back to ept, shows tpsd, and discloses only populated secondary register groups",
+    test "falls back to ept, shows tpsd, formats signed VAr, and discloses populated groups in slide-over drawer",
          %{conn: conn} do
       device = device_fixture(%{name: "Factory Feeder A", ref: "FAC-01"})
 
@@ -116,6 +117,7 @@ defmodule TrivoltexWeb.DashboardLiveTest do
           tpsd: 38.4,
           ept: 12_450.75,
           epa: 4150.25,
+          eqt: 890.5,
           yuaub: 120.0,
           yuauc: 240.0,
           yubuc: 120.0
@@ -143,16 +145,22 @@ defmodule TrivoltexWeb.DashboardLiveTest do
       assert has_element?(view, "#phase-row-total", "100%")
       refute has_element?(view, "#inactive-phases-bar")
 
-      # Secondary registers collapsed by default, only populated groups shown when opened
-      assert has_element?(view, "#engineering-registers-section")
-      refute has_element?(view, "#engineering-registers-panel")
+      # Slide-over diagnostics drawer: closed by default, badge shows populated group count (3)
+      assert has_element?(view, "#diagnostics-drawer-trigger")
+      assert has_element?(view, "#diagnostics-group-count", "3")
+      refute has_element?(view, "#diagnostics-drawer")
 
-      view |> element("#engineering-registers-toggle") |> render_click()
+      view |> element("#diagnostics-drawer-trigger") |> render_click()
 
-      assert has_element?(view, "#engineering-registers-panel")
+      assert has_element?(view, "#diagnostics-drawer")
       refute has_element?(view, "#register-group-phase-angles")
       assert has_element?(view, "#register-group-line-angles")
-      assert has_element?(view, "#register-group-phase-energy")
+      assert has_element?(view, "#register-group-phase-active-energy")
+      assert has_element?(view, "#register-group-reactive-energy")
+
+      # Close button dismisses slide-over drawer
+      view |> element("#diagnostics-drawer-close") |> render_click()
+      refute has_element?(view, "#diagnostics-drawer")
     end
   end
 
