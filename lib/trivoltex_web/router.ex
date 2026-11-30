@@ -23,6 +23,7 @@ defmodule TrivoltexWeb.Router do
     live_session :default, on_mount: [TrivoltexWeb.Locale] do
       live "/", OverviewLive, :index
       live "/telemetry", DashboardLive, :index
+      live "/settings", SettingsLive, :index
 
       live "/devices", DeviceLive.Index, :index
       live "/devices/new", DeviceLive.Form, :new

@@ -2,11 +2,13 @@
 // Supports:
 // - Incremental real-time appends (`telemetry:append`) when live (unpinned)
 // - Full range/device swaps (`telemetry:series`) with adaptive SQL bucketing
+// - Dynamic metric switching (`telemetry:metric`: voltage | current | pf)
+// - Live settings updates (`telemetry:settings`: nominal voltage band, PF threshold, inactive cutoff)
 // - Datadog-style click-and-drag horizontal brush-to-zoom (`select_range`),
 //   micro-click guard (< 10px / < 30s), Escape cancel, and dblclick reset (`reset_range`)
 // - Smart solo-first legend tag selection with `All` reset pill and Y-axis auto-scaling
-// - Consistent inactive-phase suppression (< 5.0V), dropout gap breaking,
-//   nominal voltage compliance bounds, and synchronized cross-chart crosshair tooltips.
+// - Consistent inactive-phase suppression (< inactive_phase_voltage_v), dropout gap breaking,
+//   nominal voltage compliance bounds / PF threshold reference line, and synchronized hover tooltips.
 
 import {
   LegendSelection,
@@ -15,7 +17,9 @@ import {
   readCssVar,
 } from "./chart_interactions"
 
-const INACTIVE_VOLTAGE_V = 5.0
+const DEFAULT_INACTIVE_VOLTAGE_V = 5.0
+const DEFAULT_PF_THRESHOLD = 0.92
+const DEFAULT_VOLTAGE_BAND = { nominal: 127, low: 116, high: 133 }
 const MAX_BUFFER_POINTS = 3600
 const HOVER_SYNC_EVENT = "trivoltex:chart-hover"
 
@@ -51,6 +55,60 @@ const SERIES_CONFIG = {
     { key: "uarms", label: "Ua (L1)", cssVar: "--tv-phase-a", width: 1.9, primary: true },
     { key: "ubrms", label: "Ub (L2)", cssVar: "--tv-phase-b", width: 1.9, primary: true },
     { key: "ucrms", label: "Uc (L3)", cssVar: "--tv-phase-c", width: 1.9, primary: true },
+  ],
+  current: [
+    { key: "itrms", label: "Total It", cssVar: "--tv-chart-total", width: 2.15, primary: true },
+    {
+      key: "iarms",
+      voltageKey: "uarms",
+      label: "Ia (L1)",
+      cssVar: "--tv-phase-a",
+      width: 1.75,
+      primary: false,
+    },
+    {
+      key: "ibrms",
+      voltageKey: "ubrms",
+      label: "Ib (L2)",
+      cssVar: "--tv-phase-b",
+      width: 1.75,
+      primary: false,
+    },
+    {
+      key: "icrms",
+      voltageKey: "ucrms",
+      label: "Ic (L3)",
+      cssVar: "--tv-phase-c",
+      width: 1.75,
+      primary: false,
+    },
+  ],
+  pf: [
+    { key: "pft", label: "System PF", cssVar: "--tv-chart-total", width: 2.15, primary: true },
+    {
+      key: "pfa",
+      voltageKey: "uarms",
+      label: "PFa (L1)",
+      cssVar: "--tv-phase-a",
+      width: 1.65,
+      primary: false,
+    },
+    {
+      key: "pfb",
+      voltageKey: "ubrms",
+      label: "PFb (L2)",
+      cssVar: "--tv-phase-b",
+      width: 1.65,
+      primary: false,
+    },
+    {
+      key: "pfc",
+      voltageKey: "ucrms",
+      label: "PFc (L3)",
+      cssVar: "--tv-phase-c",
+      width: 1.65,
+      primary: false,
+    },
   ],
 }
 
@@ -132,6 +190,12 @@ function formatAxisValue(val, kind, useKw) {
     }
     return `${Math.round(val)} W`
   }
+  if (kind === "current") {
+    return `${val.toFixed(1)} A`
+  }
+  if (kind === "pf") {
+    return val.toFixed(2)
+  }
   return `${val.toFixed(1)} V`
 }
 
@@ -143,7 +207,20 @@ function formatMetricValue(val, kind) {
     }
     return `${val.toFixed(1)} W`
   }
+  if (kind === "current") {
+    return `${val.toFixed(2)} A`
+  }
+  if (kind === "pf") {
+    return Math.abs(val).toFixed(3)
+  }
   return `${val.toFixed(1)} V`
+}
+
+function plotValue(val, kind) {
+  if (kind === "pf") {
+    return Math.min(1.0, Math.abs(val))
+  }
+  return val
 }
 
 function hasAnyVoltageTelemetry(points) {
@@ -155,24 +232,24 @@ function hasAnyVoltageTelemetry(points) {
   )
 }
 
-function isPhaseVoltageActive(points, voltageKey) {
+function isPhaseVoltageActive(points, voltageKey, inactiveVoltageV) {
   return points.some(
     (p) =>
       typeof p[voltageKey] === "number" &&
       !Number.isNaN(p[voltageKey]) &&
-      p[voltageKey] >= INACTIVE_VOLTAGE_V
+      p[voltageKey] >= inactiveVoltageV
   )
 }
 
-function isPointValidForSeries(p, s, kind, anyVoltage) {
+function isPointValidForSeries(p, s, kind, anyVoltage, inactiveVoltageV) {
   const v = p[s.key]
   if (typeof v !== "number" || Number.isNaN(v)) return false
   if (kind === "voltage") {
-    return v >= INACTIVE_VOLTAGE_V
+    return v >= inactiveVoltageV
   }
   if (s.voltageKey && anyVoltage) {
     const uv = p[s.voltageKey]
-    return typeof uv === "number" && !Number.isNaN(uv) && uv >= INACTIVE_VOLTAGE_V
+    return typeof uv === "number" && !Number.isNaN(uv) && uv >= inactiveVoltageV
   }
   return true
 }
@@ -194,23 +271,6 @@ function computeGapThreshold(points, bucketSeconds, spanMs) {
   return Math.max(spanMs * 0.15, 30_000)
 }
 
-function detectNominalVoltageBand(values) {
-  if (!values || values.length === 0) return null
-  const sorted = [...values].sort((a, b) => a - b)
-  const median = sorted[Math.floor(sorted.length / 2)]
-
-  if (median >= 95 && median <= 150) {
-    return { nominal: 127, low: 116, high: 133 }
-  }
-  if (median >= 180 && median <= 265) {
-    return { nominal: 220, low: 202, high: 231 }
-  }
-  if (median >= 340 && median <= 440) {
-    return { nominal: 380, low: 350, high: 420 }
-  }
-  return null
-}
-
 export const TelemetryChart = {
   mounted() {
     this.kind = this.el.dataset.chartKind || "power"
@@ -222,6 +282,17 @@ export const TelemetryChart = {
     this.bucketSeconds = Number(this.el.dataset.bucketSeconds || 0)
     this.timezone = this.el.dataset.timezone || undefined
     this.windowSeconds = Number(this.el.dataset.windowSeconds || 3600)
+
+    this.inactiveVoltageV = DEFAULT_INACTIVE_VOLTAGE_V
+    this.pfThreshold = DEFAULT_PF_THRESHOLD
+    this.voltageBand = { ...DEFAULT_VOLTAGE_BAND }
+
+    try {
+      const parsedSettings = JSON.parse(this.el.dataset.settings || "{}")
+      this.applySettings(parsedSettings)
+    } catch (_err) {
+      // Keep defaults
+    }
 
     this.legendSelection = new LegendSelection()
     this.hoverIndex = null
@@ -279,6 +350,27 @@ export const TelemetryChart = {
       this.appendPoint(payload.point)
     })
 
+    this.handleEvent("telemetry:metric", (payload) => {
+      if (!payload || payload.target_id !== this.el.id) return
+      const nextMetric = payload.metric
+      if (!SERIES_CONFIG[nextMetric] || nextMetric === this.kind) return
+      this.kind = nextMetric
+      this.el.dataset.chartKind = nextMetric
+      this.legendSelection.reset()
+      this.hoverIndex = null
+      this.tooltipEl.classList.add("hidden")
+      this.updateCanvasAriaLabel()
+      this.syncLegend()
+      this.draw()
+    })
+
+    this.handleEvent("telemetry:settings", (payload) => {
+      if (!payload || typeof payload !== "object") return
+      this.applySettings(payload)
+      this.syncLegend()
+      this.draw()
+    })
+
     this.onExternalHover = (e) => {
       const detail = e.detail
       if (!detail || detail.sourceId === this.el.id) return
@@ -317,6 +409,38 @@ export const TelemetryChart = {
     })
   },
 
+  applySettings(settings) {
+    if (!settings || typeof settings !== "object") return
+    if (typeof settings.inactive_phase_voltage_v === "number") {
+      this.inactiveVoltageV = settings.inactive_phase_voltage_v
+    }
+    if (typeof settings.pf_threshold === "number") {
+      this.pfThreshold = settings.pf_threshold
+    }
+    if (
+      typeof settings.nominal_voltage_v === "number" &&
+      typeof settings.voltage_low === "number" &&
+      typeof settings.voltage_high === "number"
+    ) {
+      this.voltageBand = {
+        nominal: settings.nominal_voltage_v,
+        low: settings.voltage_low,
+        high: settings.voltage_high,
+      }
+    }
+  },
+
+  updateCanvasAriaLabel() {
+    if (!this.canvas) return
+    const labels = {
+      power: this.i18n.ariaPower || "Active power time series chart",
+      voltage: this.i18n.ariaVoltage || "RMS voltage time series chart",
+      current: this.i18n.ariaCurrent || "RMS current time series chart",
+      pf: this.i18n.ariaPf || "Power factor time series chart",
+    }
+    this.canvas.setAttribute("aria-label", labels[this.kind] || labels.voltage)
+  },
+
   destroyed() {
     if (this.brush) this.brush.destroy()
     if (this.onExternalHover) {
@@ -344,16 +468,11 @@ export const TelemetryChart = {
     this.canvas = document.createElement("canvas")
     this.canvas.className = "block h-full w-full cursor-crosshair"
     this.canvas.setAttribute("role", "img")
-    this.canvas.setAttribute(
-      "aria-label",
-      this.kind === "power"
-        ? this.i18n.ariaPower || "Active power time series chart"
-        : this.i18n.ariaVoltage || "RMS voltage time series chart"
-    )
+    this.updateCanvasAriaLabel()
 
     this.tooltipEl = document.createElement("div")
     this.tooltipEl.className =
-      "pointer-events-none absolute top-2 z-10 hidden min-w-[176px] rounded-md border px-2.5 py-2 text-xs shadow-lg"
+      "pointer-events-none absolute top-2 z-10 hidden min-w-[184px] rounded-md border px-2.5 py-2 text-xs shadow-lg"
     this.tooltipEl.style.backgroundColor = "var(--tv-chart-tooltip-bg)"
     this.tooltipEl.style.color = "var(--tv-chart-tooltip-ink)"
     this.tooltipEl.style.borderColor = "var(--tv-chart-tooltip-border)"
@@ -450,7 +569,7 @@ export const TelemetryChart = {
 
     return config.filter((s) => {
       if (this.kind === "voltage") {
-        return isPhaseVoltageActive(this.points, s.key)
+        return isPhaseVoltageActive(this.points, s.key, this.inactiveVoltageV)
       }
 
       const hasNumeric = this.points.some(
@@ -459,7 +578,7 @@ export const TelemetryChart = {
       if (!hasNumeric) return false
 
       if (s.voltageKey && anyVoltage) {
-        return isPhaseVoltageActive(this.points, s.voltageKey)
+        return isPhaseVoltageActive(this.points, s.voltageKey, this.inactiveVoltageV)
       }
       return true
     })
@@ -468,7 +587,7 @@ export const TelemetryChart = {
   latestSeriesValue(s, anyVoltage) {
     for (let i = this.points.length - 1; i >= 0; i--) {
       const p = this.points[i]
-      if (isPointValidForSeries(p, s, this.kind, anyVoltage)) {
+      if (isPointValidForSeries(p, s, this.kind, anyVoltage, this.inactiveVoltageV)) {
         return p[s.key]
       }
     }
@@ -651,18 +770,16 @@ export const TelemetryChart = {
       return
     }
 
-    // Collect numeric domain strictly across visible series (responsive Y-axis auto-scaling)
+    // Collect numeric domain strictly across visible series
     let minVal = Infinity
     let maxVal = -Infinity
-    const voltageValues = []
 
     for (const p of this.points) {
       for (const s of visible) {
-        if (!isPointValidForSeries(p, s, this.kind, anyVoltage)) continue
-        const v = p[s.key]
+        if (!isPointValidForSeries(p, s, this.kind, anyVoltage, this.inactiveVoltageV)) continue
+        const v = plotValue(p[s.key], this.kind)
         if (v < minVal) minVal = v
         if (v > maxVal) maxVal = v
-        if (this.kind === "voltage") voltageValues.push(v)
       }
     }
 
@@ -682,8 +799,16 @@ export const TelemetryChart = {
       const pad = range === 0 ? Math.max(Math.abs(maxVal) * 0.15, 25) : range * 0.12
       minVal = allNonNegative ? Math.max(0, minVal - pad) : minVal - pad
       maxVal = allNonPositive ? Math.min(0, maxVal + pad) : maxVal + pad
+    } else if (this.kind === "current") {
+      const range = maxVal - minVal
+      const pad = range === 0 ? Math.max(Math.abs(maxVal) * 0.15, 1.0) : range * 0.14
+      minVal = Math.max(0, minVal > 0 && minVal < maxVal * 0.35 ? 0 : minVal - pad)
+      maxVal = maxVal + pad
+    } else if (this.kind === "pf") {
+      minVal = 0.0
+      maxVal = 1.0
     } else {
-      voltageBand = detectNominalVoltageBand(voltageValues)
+      voltageBand = this.voltageBand
       const range = maxVal - minVal
       const pad = Math.max(range * 0.18, 2.5)
       minVal = Math.max(0, minVal - pad)
@@ -803,6 +928,27 @@ export const TelemetryChart = {
       ctx.restore()
     }
 
+    // Power Factor threshold reference line (Power Factor Trend)
+    if (this.kind === "pf" && typeof this.pfThreshold === "number") {
+      const ty = Math.round(yOf(this.pfThreshold)) + 0.5
+      ctx.save()
+      ctx.strokeStyle = boundColor
+      ctx.lineWidth = 1.15
+      ctx.setLineDash([5, 4])
+      ctx.beginPath()
+      ctx.moveTo(padLeft, ty)
+      ctx.lineTo(padLeft + plotW, ty)
+      ctx.stroke()
+
+      ctx.font = `10px ${monoFont}`
+      ctx.textAlign = "right"
+      ctx.textBaseline = "top"
+      ctx.fillStyle = boundInk
+      const labelY = Math.min(padTop + plotH - 12, ty + 4)
+      ctx.fillText(`PF ${this.pfThreshold.toFixed(2)}`, padLeft + plotW - 4, labelY)
+      ctx.restore()
+    }
+
     // X axis labels in local timezone
     const xTicks = Math.min(4, Math.max(2, Math.floor(plotW / 120)))
     ctx.font = `11px ${monoFont}`
@@ -885,7 +1031,7 @@ export const TelemetryChart = {
 
       ctx.beginPath()
       for (const p of this.points) {
-        const valid = isPointValidForSeries(p, s, this.kind, anyVoltage)
+        const valid = isPointValidForSeries(p, s, this.kind, anyVoltage, this.inactiveVoltageV)
         const isGap = prevT !== null && p.t - prevT > gapThreshold
 
         if (!valid || isGap) {
@@ -902,7 +1048,7 @@ export const TelemetryChart = {
         }
 
         const x = xOf(p.t)
-        const y = yOf(p[s.key])
+        const y = yOf(plotValue(p[s.key], this.kind))
 
         if (!drawing) {
           ctx.moveTo(x, y)
@@ -955,12 +1101,15 @@ export const TelemetryChart = {
       ctx.stroke()
 
       for (const s of visible) {
-        if (!isPointValidForSeries(point, s, this.kind, anyVoltage)) continue
-        const v = point[s.key]
+        if (!isPointValidForSeries(point, s, this.kind, anyVoltage, this.inactiveVoltageV)) {
+          continue
+        }
+        const rawV = point[s.key]
+        const v = plotValue(rawV, this.kind)
 
         let dotColor = readCssVar(s.cssVar, "#1d4ed8")
         if (s.key === "pt") {
-          dotColor = v < 0 ? exportColor : importColor
+          dotColor = rawV < 0 ? exportColor : importColor
         }
         const hy = yOf(v)
         ctx.fillStyle = dotColor
@@ -981,9 +1130,14 @@ export const TelemetryChart = {
 
   renderTooltip(point, visible, anyVoltage, hx, width) {
     const timeStr = formatLocalTooltipTime(point.t, this.timezone)
+    const exportLabel = this.i18n.exportTag || "Export"
+    const importLabel = this.i18n.importTag || "Import"
+
     const rowsHtml = visible
       .map((s) => {
-        if (!isPointValidForSeries(point, s, this.kind, anyVoltage)) return ""
+        if (!isPointValidForSeries(point, s, this.kind, anyVoltage, this.inactiveVoltageV)) {
+          return ""
+        }
         const v = point[s.key]
         let color = readCssVar(s.cssVar, "#60a5fa")
         if (s.key === "pt") {
@@ -992,12 +1146,22 @@ export const TelemetryChart = {
               ? readCssVar("--tv-export", "#34d399")
               : readCssVar("--tv-import", "#60a5fa")
         }
+
+        let formattedVal = formatMetricValue(v, this.kind)
+        if (this.kind === "pf") {
+          const quadrantTag =
+            v < 0
+              ? `<span style="color:${readCssVar("--tv-export", "#34d399")}" class="ml-1 text-[10px] font-medium">${exportLabel}</span>`
+              : `<span class="ml-1 text-[10px] opacity-65">${importLabel}</span>`
+          formattedVal = `${formattedVal}${quadrantTag}`
+        }
+
         return `<div class="flex items-center justify-between gap-4 py-0.5">
           <span class="inline-flex items-center gap-1.5 opacity-85">
             <span style="background:${color}" class="inline-block h-2 w-2 rounded-full"></span>
             ${this.seriesLabel(s)}
           </span>
-          <span class="tv-mono font-semibold">${formatMetricValue(v, this.kind)}</span>
+          <span class="tv-mono font-semibold">${formattedVal}</span>
         </div>`
       })
       .filter(Boolean)
@@ -1014,7 +1178,7 @@ export const TelemetryChart = {
     `
     this.tooltipEl.classList.remove("hidden")
 
-    const tooltipW = this.tooltipEl.offsetWidth || 184
+    const tooltipW = this.tooltipEl.offsetWidth || 190
     const placeLeft = hx + 14 + tooltipW > width
     const leftPx = placeLeft
       ? Math.max(8, hx - tooltipW - 14)

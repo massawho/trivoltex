@@ -374,4 +374,116 @@ defmodule TrivoltexWeb.DashboardLiveTest do
       assert render(view) =~ device.name
     end
   end
+
+  describe "signed PF export handling, period rollups, chart switcher, and per-phase Today energy" do
+    test "evaluates signed negative PF by magnitude, shows Export indicator, and switches right-hand chart metric",
+         %{conn: conn} do
+      device = device_fixture(%{name: "BiDir Solar", ref: "BD-SOL"})
+
+      {:ok, _r} =
+        Energy.create_reading(device.ref, %{
+          pt: -2400.0,
+          pa: -1200.0,
+          pc: -1200.0,
+          uarms: 127.2,
+          ubrms: 0.1,
+          ucrms: 126.8,
+          iarms: 9.5,
+          icrms: 9.6,
+          pfa: -0.98,
+          pfc: -0.99,
+          pft: -0.99,
+          freq: 60.0,
+          ept_g: 500.0,
+          ept_c: 120.0
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/telemetry?device_id=#{device.id}")
+
+      # Healthy negative PF (-0.99) must NOT trigger Low PF warning, and must show Export indicator
+      refute has_element?(view, "#pft-warning-badge")
+      assert has_element?(view, "#pft-export-badge")
+      assert has_element?(view, "#metric-pft", "-0.990")
+
+      # Period rollup elements present; no per-phase energy registers -> TODAY column omitted
+      assert has_element?(view, "#energy-rollup-today")
+      assert has_element?(view, "#energy-rollup-this-cycle")
+      assert has_element?(view, "#energy-rollup-last-cycle")
+      refute has_element?(view, "#phase-col-today")
+
+      # Multi-metric right-hand chart switcher (Voltage -> Current -> PF -> Voltage)
+      assert has_element?(view, "#chart-metric-voltage[aria-pressed='true']")
+      assert has_element?(view, "#secondary-chart-unit", "V RMS")
+
+      view |> element("#chart-metric-current") |> render_click()
+      assert has_element?(view, "#chart-metric-current[aria-pressed='true']")
+      assert has_element?(view, "#secondary-chart-unit", "A RMS")
+
+      assert_push_event(view, "telemetry:metric", %{
+        target_id: "voltage-trend-chart",
+        metric: "current"
+      })
+
+      view |> element("#chart-metric-pf") |> render_click()
+      assert has_element?(view, "#chart-metric-pf[aria-pressed='true']")
+      assert has_element?(view, "#secondary-chart-unit", "|PF|")
+
+      assert_push_event(view, "telemetry:metric", %{
+        target_id: "voltage-trend-chart",
+        metric: "pf"
+      })
+    end
+
+    test "appends per-phase Today kWh column with BRL estimate when epa..epc are populated", %{
+      conn: conn
+    } do
+      device = device_fixture(%{name: "Subpanel SM-31W", ref: "SUB-31W"})
+      now = DateTime.utc_now() |> DateTime.truncate(:second)
+      earlier = DateTime.add(now, -600, :second)
+
+      insert_reading!(device, earlier, %{
+        pt: 1200.0,
+        pa: 600.0,
+        pc: 600.0,
+        uarms: 127.0,
+        ubrms: 0.2,
+        ucrms: 126.5,
+        iarms: 4.8,
+        icrms: 4.9,
+        pfa: 0.98,
+        pfc: 0.97,
+        pft: 0.97,
+        freq: 60.0,
+        ept: 200.0,
+        epa: 80.0,
+        epc: 120.0
+      })
+
+      insert_reading!(device, now, %{
+        pt: 1500.0,
+        pa: 700.0,
+        pc: 800.0,
+        uarms: 127.4,
+        ubrms: 0.2,
+        ucrms: 126.9,
+        iarms: 5.5,
+        icrms: 6.3,
+        pfa: 0.98,
+        pfc: 0.97,
+        pft: 0.97,
+        freq: 60.0,
+        ept: 210.0,
+        epa: 84.0,
+        epc: 126.0
+      })
+
+      {:ok, view, _html} = live(conn, ~p"/telemetry?device_id=#{device.id}")
+
+      assert has_element?(view, "#phase-col-today")
+      assert has_element?(view, "#phase-today-a", "4.00 kWh")
+      assert has_element?(view, "#phase-today-c", "6.00 kWh")
+      assert has_element?(view, "#phase-today-total", "10.00 kWh")
+      assert has_element?(view, "#phase-today-total", "R$ 11,72")
+    end
+  end
 end

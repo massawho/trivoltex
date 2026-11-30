@@ -4,27 +4,35 @@ defmodule TrivoltexWeb.DashboardLive do
   import TrivoltexWeb.TimeRangeComponents
 
   alias Trivoltex.Energy
+  alias Trivoltex.Energy.PeriodRollups
   alias Trivoltex.Energy.Reading
+  alias Trivoltex.Energy.Settings
   alias Trivoltex.Energy.Telemetry
   alias Trivoltex.Energy.TimeRange
 
   @switcher_page_size 50
   @default_preset "1h"
+  @secondary_metrics ~w(voltage current pf)
 
   @impl true
   def mount(_params, _session, socket) do
     if connected?(socket) do
       Energy.subscribe_readings()
+      Energy.subscribe_settings()
     end
 
     devices = Energy.search_devices("", limit: @switcher_page_size)
     total_devices = Energy.count_devices("")
     default_tz = TimeRange.default_timezone()
     initial_range = TimeRange.build_preset(@default_preset, default_tz, DateTime.utc_now(), false)
+    settings = Energy.get_settings()
 
     socket =
       socket
       |> assign(:page_title, gettext("Telemetry"))
+      |> assign(:settings, settings)
+      |> assign(:period_rollups, PeriodRollups.empty())
+      |> assign(:secondary_chart_metric, "voltage")
       |> assign(:selected_device, nil)
       |> assign(:timezone, default_tz)
       |> assign(:time_range, initial_range)
@@ -357,7 +365,47 @@ defmodule TrivoltexWeb.DashboardLive do
     {:noreply, assign(socket, :show_inactive_phases, not socket.assigns.show_inactive_phases)}
   end
 
+  def handle_event("select_secondary_metric", %{"metric" => metric}, socket)
+      when metric in @secondary_metrics do
+    socket =
+      socket
+      |> assign(:secondary_chart_metric, metric)
+      |> push_event("telemetry:metric", %{
+        target_id: "voltage-trend-chart",
+        metric: metric
+      })
+
+    {:noreply, socket}
+  end
+
+  def handle_event("select_secondary_metric", _params, socket) do
+    {:noreply, socket}
+  end
+
   @impl true
+  def handle_info({:settings_updated, %Settings{} = updated}, socket) do
+    rollups =
+      case socket.assigns.selected_device do
+        %{id: device_id} ->
+          Energy.device_period_rollups(device_id,
+            timezone: socket.assigns.timezone,
+            billing_cycle_day: updated.billing_cycle_day
+          )
+
+        _ ->
+          PeriodRollups.empty()
+      end
+
+    socket =
+      socket
+      |> assign(:settings, updated)
+      |> assign(:period_rollups, rollups)
+      |> assign_telemetry_projections(socket.assigns.latest_reading)
+      |> push_event("telemetry:settings", Settings.to_chart_payload(updated))
+
+    {:noreply, socket}
+  end
+
   def handle_info({:new_reading, %Reading{} = reading}, socket) do
     case socket.assigns.selected_device do
       %{id: device_id} when device_id == reading.device_id ->
@@ -374,10 +422,17 @@ defmodule TrivoltexWeb.DashboardLive do
           true ->
             point = Telemetry.reading_to_point(reading)
 
+            rollups =
+              Energy.device_period_rollups(device_id,
+                timezone: socket.assigns.timezone,
+                billing_cycle_day: socket.assigns.settings.billing_cycle_day
+              )
+
             socket =
               socket
               |> assign(:latest_reading, reading)
               |> assign(:device_has_any_readings?, true)
+              |> assign(:period_rollups, rollups)
               |> assign_telemetry_projections(reading)
               |> maybe_close_empty_diagnostics()
               |> push_event("telemetry:append", %{device_id: device_id, point: point})
@@ -437,6 +492,7 @@ defmodule TrivoltexWeb.DashboardLive do
     socket
     |> assign(:latest_reading, nil)
     |> assign(:device_has_any_readings?, false)
+    |> assign(:period_rollups, PeriodRollups.empty())
     |> assign(:bucket_spec, TimeRange.bucket_spec(time_range))
     |> assign(:chart_points, [])
     |> assign(:has_series_loaded?, true)
@@ -464,10 +520,17 @@ defmodule TrivoltexWeb.DashboardLive do
         end_exclusive?: time_range.end_exclusive?
       )
 
+    rollups =
+      Energy.device_period_rollups(device.id,
+        timezone: time_range.timezone,
+        billing_cycle_day: socket.assigns.settings.billing_cycle_day
+      )
+
     socket =
       socket
       |> assign(:latest_reading, latest)
       |> assign(:device_has_any_readings?, has_any?)
+      |> assign(:period_rollups, rollups)
       |> assign(:bucket_spec, bucket_spec)
       |> assign(:chart_points, points)
       |> assign(:has_series_loaded?, true)
@@ -545,11 +608,18 @@ defmodule TrivoltexWeb.DashboardLive do
 
   defp assign_telemetry_projections(socket, reading) do
     secondary_groups = Telemetry.secondary_groups(reading)
+    settings = socket.assigns.settings
 
     socket
     |> assign(:power_direction, Telemetry.power_direction(reading))
     |> assign(:energy_summary, Telemetry.energy_summary(reading))
-    |> assign(:phase_matrix, Telemetry.phase_matrix(reading))
+    |> assign(
+      :phase_matrix,
+      Telemetry.phase_matrix(reading,
+        pf_threshold: settings.pf_threshold,
+        inactive_voltage_v: settings.inactive_phase_voltage_v
+      )
+    )
     |> assign(:secondary_groups, secondary_groups)
     |> assign(:reported_count, Telemetry.reported_register_count(reading))
     |> assign(:total_metric_count, Telemetry.total_metric_count())
@@ -572,321 +642,326 @@ defmodule TrivoltexWeb.DashboardLive do
     <Layouts.app flash={@flash} active_nav={:dashboard} wide={true}>
       <div class="space-y-5">
         <%!-- Sticky Telemetry Control Bar --%>
-        <section
-          id="telemetry-control-bar"
-          aria-label={gettext("Meter selection and time range")}
-          class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--tv-border)] bg-[var(--tv-surface)] px-4 py-3 md:sticky md:top-16 md:z-30"
-        >
-          <div class="flex min-w-0 flex-wrap items-center gap-3">
-            <%!-- Scalable Searchable Device Switcher --%>
-            <div
-              id="device-switcher"
-              phx-hook="DeviceSwitcher"
-              data-open={to_string(@device_switcher_open)}
-              class="relative"
-            >
-              <button
-                type="button"
-                id="device-switcher-trigger"
-                phx-click="toggle_device_switcher"
-                aria-haspopup="dialog"
-                aria-expanded={to_string(@device_switcher_open)}
-                class="group inline-flex max-w-full cursor-pointer items-center gap-2.5 rounded-md border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-3 py-2 text-left transition-colors duration-150 hover:border-[var(--tv-border-strong)] hover:bg-[var(--tv-surface-hover)]"
+        <div class="md:sticky md:top-14 md:z-30 -mx-2 bg-[var(--tv-canvas)] px-2 md:-mt-2.5 md:pt-2.5 pb-1">
+          <section
+            id="telemetry-control-bar"
+            aria-label={gettext("Meter selection and time range")}
+            class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--tv-border)] bg-[var(--tv-surface)] px-4 py-3"
+          >
+            <div class="flex min-w-0 flex-wrap items-center gap-3">
+              <%!-- Scalable Searchable Device Switcher --%>
+              <div
+                id="device-switcher"
+                phx-hook="DeviceSwitcher"
+                data-open={to_string(@device_switcher_open)}
+                class="relative"
               >
-                <span class={[
-                  "size-2 shrink-0 rounded-full",
-                  cond do
-                    @time_range.pinned? or @stream_paused? -> "bg-[var(--tv-warn)]"
-                    @latest_reading -> "tv-live-dot bg-[var(--tv-ok)]"
-                    true -> "bg-[var(--tv-ink-muted)]"
-                  end
-                ]} />
-                <%= if @selected_device do %>
-                  <span class="truncate text-sm font-semibold text-[var(--tv-ink)] max-w-[200px] sm:max-w-[280px]">
-                    {@selected_device.name}
-                  </span>
-                  <span class="tv-mono hidden rounded border border-[var(--tv-border)] bg-[var(--tv-surface)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--tv-ink-secondary)] sm:inline-block">
-                    {@selected_device.ref}
-                  </span>
-                <% else %>
-                  <span class="text-sm font-medium text-[var(--tv-ink-secondary)]">
-                    {gettext("No meter selected")}
-                  </span>
-                <% end %>
-                <span class="tv-mono hidden text-[11px] text-[var(--tv-ink-muted)] md:inline">
-                  /
-                </span>
-                <.icon
-                  name="hero-chevron-up-down-micro"
-                  class="size-4 shrink-0 text-[var(--tv-ink-muted)] group-hover:text-[var(--tv-ink)]"
-                />
-              </button>
-
-              <%!-- Top-layer Searchable Switcher Popover (scales to hundreds of devices) --%>
-              <%= if @device_switcher_open do %>
-                <div
-                  id="device-switcher-backdrop"
+                <button
+                  type="button"
+                  id="device-switcher-trigger"
                   phx-click="toggle_device_switcher"
-                  phx-value-open="false"
-                  class="fixed inset-0 z-50 bg-black/35 backdrop-blur-[1px]"
-                />
-                <div
-                  id="device-switcher-panel"
-                  role="dialog"
-                  aria-label={gettext("Switch energy meter")}
-                  class="fixed top-20 left-1/2 z-50 w-[min(92vw,480px)] -translate-x-1/2 overflow-hidden rounded-lg border border-[var(--tv-border-strong)] bg-[var(--tv-surface)] shadow-2xl"
+                  aria-haspopup="dialog"
+                  aria-expanded={to_string(@device_switcher_open)}
+                  class="group inline-flex max-w-full cursor-pointer items-center gap-2.5 rounded-md border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-3 py-2 text-left transition-colors duration-150 hover:border-[var(--tv-border-strong)] hover:bg-[var(--tv-surface-hover)]"
                 >
-                  <div class="border-b border-[var(--tv-border)] p-3">
-                    <.form
-                      for={@search_form}
-                      id="device-search-form"
-                      phx-change="search_devices"
-                      onsubmit="return false"
-                    >
-                      <div class="relative">
-                        <.icon
-                          name="hero-magnifying-glass-micro"
-                          class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--tv-ink-muted)]"
-                        />
-                        <input
-                          type="search"
-                          id="device-search-input"
-                          name={@search_form[:q].name}
-                          value={@search_form[:q].value}
-                          phx-debounce="150"
-                          autocomplete="off"
-                          placeholder={
-                            ngettext(
-                              "Search %{count} meter by name or reference...",
-                              "Search %{count} meters by name or reference...",
-                              @fleet_total_count,
-                              count: @fleet_total_count
-                            )
-                          }
-                          class="w-full rounded-md border border-[var(--tv-border)] bg-[var(--tv-canvas)] py-2 pr-9 pl-9 text-sm text-[var(--tv-ink)] placeholder:text-[var(--tv-ink-muted)] focus:border-[var(--tv-accent)] focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          phx-click="toggle_device_switcher"
-                          phx-value-open="false"
-                          aria-label={gettext("Close device switcher")}
-                          class="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded p-1 text-[var(--tv-ink-muted)] hover:bg-[var(--tv-surface-subtle)] hover:text-[var(--tv-ink)]"
-                        >
-                          <.icon name="hero-x-mark-micro" class="size-4" />
-                        </button>
-                      </div>
-                    </.form>
-                  </div>
-
-                  <div
-                    id="device-switcher-list"
-                    phx-update="stream"
-                    class="max-h-[340px] divide-y divide-[var(--tv-border)] overflow-y-auto"
-                  >
-                    <div
-                      id="device-switcher-empty"
-                      class="hidden only:block px-4 py-8 text-center text-sm text-[var(--tv-ink-muted)]"
-                    >
-                      {gettext("No meters match \"%{query}\".", query: @device_search)}
-                    </div>
-                    <button
-                      :for={{dom_id, device} <- @streams.switcher_devices}
-                      id={dom_id}
-                      type="button"
-                      phx-click="select_device"
-                      phx-value-id={device.id}
-                      class={[
-                        "flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors duration-100",
-                        if(@selected_device && @selected_device.id == device.id,
-                          do: "bg-[var(--tv-accent-soft)] text-[var(--tv-ink)]",
-                          else: "hover:bg-[var(--tv-surface-subtle)]"
-                        )
-                      ]}
-                    >
-                      <div class="min-w-0 flex-1">
-                        <div class="truncate text-sm font-medium text-[var(--tv-ink)]">
-                          {device.name}
-                        </div>
-                        <div class="mt-0.5 flex items-center gap-2 text-xs text-[var(--tv-ink-muted)]">
-                          <span class="tv-mono">{device.ref}</span>
-                          <span :if={device.description && device.description != ""} class="truncate">
-                            · {device.description}
-                          </span>
-                        </div>
-                      </div>
-                      <%= if @selected_device && @selected_device.id == device.id do %>
-                        <.icon
-                          name="hero-check-micro"
-                          class="size-4 shrink-0 text-[var(--tv-accent)]"
-                        />
-                      <% end %>
-                    </button>
-                  </div>
-
-                  <div class="flex items-center justify-between border-t border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-4 py-2 text-xs text-[var(--tv-ink-muted)]">
-                    <span class="tv-tabular">
-                      {ngettext(
-                        "Showing %{shown} of %{count} meter",
-                        "Showing %{shown} of %{count} meters",
-                        @switcher_total_count,
-                        shown: @switcher_shown_count,
-                        count: @switcher_total_count
-                      )}
+                  <span class={[
+                    "size-2 shrink-0 rounded-full",
+                    cond do
+                      @time_range.pinned? or @stream_paused? -> "bg-[var(--tv-warn)]"
+                      @latest_reading -> "tv-live-dot bg-[var(--tv-ok)]"
+                      true -> "bg-[var(--tv-ink-muted)]"
+                    end
+                  ]} />
+                  <%= if @selected_device do %>
+                    <span class="truncate text-sm font-semibold text-[var(--tv-ink)] max-w-[200px] sm:max-w-[280px]">
+                      {@selected_device.name}
                     </span>
-                    <div class="flex items-center gap-3">
+                    <span class="tv-mono hidden rounded border border-[var(--tv-border)] bg-[var(--tv-surface)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--tv-ink-secondary)] sm:inline-block">
+                      {@selected_device.ref}
+                    </span>
+                  <% else %>
+                    <span class="text-sm font-medium text-[var(--tv-ink-secondary)]">
+                      {gettext("No meter selected")}
+                    </span>
+                  <% end %>
+                  <span class="tv-mono hidden text-[11px] text-[var(--tv-ink-muted)] md:inline">
+                    /
+                  </span>
+                  <.icon
+                    name="hero-chevron-up-down-micro"
+                    class="size-4 shrink-0 text-[var(--tv-ink-muted)] group-hover:text-[var(--tv-ink)]"
+                  />
+                </button>
+
+                <%!-- Top-layer Searchable Switcher Popover (scales to hundreds of devices) --%>
+                <%= if @device_switcher_open do %>
+                  <div
+                    id="device-switcher-backdrop"
+                    phx-click="toggle_device_switcher"
+                    phx-value-open="false"
+                    class="fixed inset-0 z-50 bg-black/35 backdrop-blur-[1px]"
+                  />
+                  <div
+                    id="device-switcher-panel"
+                    role="dialog"
+                    aria-label={gettext("Switch energy meter")}
+                    class="fixed top-20 left-1/2 z-50 w-[min(92vw,480px)] -translate-x-1/2 overflow-hidden rounded-lg border border-[var(--tv-border-strong)] bg-[var(--tv-surface)] shadow-2xl"
+                  >
+                    <div class="border-b border-[var(--tv-border)] p-3">
+                      <.form
+                        for={@search_form}
+                        id="device-search-form"
+                        phx-change="search_devices"
+                        onsubmit="return false"
+                      >
+                        <div class="relative">
+                          <.icon
+                            name="hero-magnifying-glass-micro"
+                            class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--tv-ink-muted)]"
+                          />
+                          <input
+                            type="search"
+                            id="device-search-input"
+                            name={@search_form[:q].name}
+                            value={@search_form[:q].value}
+                            phx-debounce="150"
+                            autocomplete="off"
+                            placeholder={
+                              ngettext(
+                                "Search %{count} meter by name or reference...",
+                                "Search %{count} meters by name or reference...",
+                                @fleet_total_count,
+                                count: @fleet_total_count
+                              )
+                            }
+                            class="w-full rounded-md border border-[var(--tv-border)] bg-[var(--tv-canvas)] py-2 pr-9 pl-9 text-sm text-[var(--tv-ink)] placeholder:text-[var(--tv-ink-muted)] focus:border-[var(--tv-accent)] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            phx-click="toggle_device_switcher"
+                            phx-value-open="false"
+                            aria-label={gettext("Close device switcher")}
+                            class="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded p-1 text-[var(--tv-ink-muted)] hover:bg-[var(--tv-surface-subtle)] hover:text-[var(--tv-ink)]"
+                          >
+                            <.icon name="hero-x-mark-micro" class="size-4" />
+                          </button>
+                        </div>
+                      </.form>
+                    </div>
+
+                    <div
+                      id="device-switcher-list"
+                      phx-update="stream"
+                      class="max-h-[340px] divide-y divide-[var(--tv-border)] overflow-y-auto"
+                    >
+                      <div
+                        id="device-switcher-empty"
+                        class="hidden only:block px-4 py-8 text-center text-sm text-[var(--tv-ink-muted)]"
+                      >
+                        {gettext("No meters match \"%{query}\".", query: @device_search)}
+                      </div>
                       <button
-                        :if={@switcher_shown_count < @switcher_total_count}
+                        :for={{dom_id, device} <- @streams.switcher_devices}
+                        id={dom_id}
                         type="button"
-                        id="device-switcher-load-more"
-                        phx-click="load_more_devices"
-                        class="cursor-pointer font-medium text-[var(--tv-accent)] hover:underline"
+                        phx-click="select_device"
+                        phx-value-id={device.id}
+                        class={[
+                          "flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors duration-100",
+                          if(@selected_device && @selected_device.id == device.id,
+                            do: "bg-[var(--tv-accent-soft)] text-[var(--tv-ink)]",
+                            else: "hover:bg-[var(--tv-surface-subtle)]"
+                          )
+                        ]}
                       >
-                        {gettext("Load more")}
+                        <div class="min-w-0 flex-1">
+                          <div class="truncate text-sm font-medium text-[var(--tv-ink)]">
+                            {device.name}
+                          </div>
+                          <div class="mt-0.5 flex items-center gap-2 text-xs text-[var(--tv-ink-muted)]">
+                            <span class="tv-mono">{device.ref}</span>
+                            <span
+                              :if={device.description && device.description != ""}
+                              class="truncate"
+                            >
+                              · {device.description}
+                            </span>
+                          </div>
+                        </div>
+                        <%= if @selected_device && @selected_device.id == device.id do %>
+                          <.icon
+                            name="hero-check-micro"
+                            class="size-4 shrink-0 text-[var(--tv-accent)]"
+                          />
+                        <% end %>
                       </button>
-                      <.link
-                        navigate={~p"/devices"}
-                        class="font-medium text-[var(--tv-ink-secondary)] hover:text-[var(--tv-ink)] hover:underline"
-                      >
-                        {gettext("Manage devices")}
-                      </.link>
+                    </div>
+
+                    <div class="flex items-center justify-between border-t border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-4 py-2 text-xs text-[var(--tv-ink-muted)]">
+                      <span class="tv-tabular">
+                        {ngettext(
+                          "Showing %{shown} of %{count} meter",
+                          "Showing %{shown} of %{count} meters",
+                          @switcher_total_count,
+                          shown: @switcher_shown_count,
+                          count: @switcher_total_count
+                        )}
+                      </span>
+                      <div class="flex items-center gap-3">
+                        <button
+                          :if={@switcher_shown_count < @switcher_total_count}
+                          type="button"
+                          id="device-switcher-load-more"
+                          phx-click="load_more_devices"
+                          class="cursor-pointer font-medium text-[var(--tv-accent)] hover:underline"
+                        >
+                          {gettext("Load more")}
+                        </button>
+                        <.link
+                          navigate={~p"/devices"}
+                          class="font-medium text-[var(--tv-ink-secondary)] hover:text-[var(--tv-ink)] hover:underline"
+                        >
+                          {gettext("Manage devices")}
+                        </.link>
+                      </div>
                     </div>
                   </div>
+                <% end %>
+              </div>
+
+              <%!-- Active Meter Metadata --%>
+              <%= if @selected_device do %>
+                <div class="hidden items-center gap-2 text-xs text-[var(--tv-ink-muted)] lg:flex">
+                  <span class="tv-tabular">
+                    {ngettext("%{count} meter", "%{count} meters", @fleet_total_count,
+                      count: @fleet_total_count
+                    )}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span id="register-coverage" class="tv-mono">
+                    {gettext("%{reported}/%{total} registers",
+                      reported: @reported_count,
+                      total: @total_metric_count
+                    )}
+                  </span>
                 </div>
               <% end %>
             </div>
 
-            <%!-- Active Meter Metadata --%>
-            <%= if @selected_device do %>
-              <div class="hidden items-center gap-2 text-xs text-[var(--tv-ink-muted)] lg:flex">
-                <span class="tv-tabular">
-                  {ngettext("%{count} meter", "%{count} meters", @fleet_total_count,
-                    count: @fleet_total_count
-                  )}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span id="register-coverage" class="tv-mono">
-                  {gettext("%{reported}/%{total} registers",
-                    reported: @reported_count,
-                    total: @total_metric_count
-                  )}
-                </span>
-              </div>
-            <% end %>
-          </div>
+            <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
+              <%!-- Unified Datadog-Style Time Range Picker --%>
+              <.time_range_bar
+                id="dashboard-time-range"
+                time_range={@time_range}
+                presets={@presets}
+                picker_open={@range_picker_open}
+                range_form={@range_form}
+                range_error={@range_error}
+              />
 
-          <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
-            <%!-- Unified Datadog-Style Time Range Picker --%>
-            <.time_range_bar
-              id="dashboard-time-range"
-              time_range={@time_range}
-              presets={@presets}
-              picker_open={@range_picker_open}
-              range_form={@range_form}
-              range_error={@range_error}
-            />
-
-            <%!-- Diagnostics Slide-Over Drawer Trigger (auto-hidden when all diagnostic registers are nil) --%>
-            <button
-              :if={@secondary_groups != []}
-              type="button"
-              id="diagnostics-drawer-trigger"
-              phx-click="toggle_diagnostics"
-              aria-haspopup="dialog"
-              aria-expanded={to_string(@diagnostics_open)}
-              class={[
-                "inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors duration-150",
-                if(@diagnostics_open,
-                  do:
-                    "border-[var(--tv-accent)] bg-[var(--tv-accent-soft)] text-[var(--tv-accent-ink)]",
-                  else:
-                    "border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] text-[var(--tv-ink-secondary)] hover:border-[var(--tv-border-strong)] hover:bg-[var(--tv-surface-hover)] hover:text-[var(--tv-ink)]"
-                )
-              ]}
-            >
-              <.icon name="hero-adjustments-horizontal-micro" class="size-3.5 shrink-0" />
-              <span>{gettext("Diagnostics")}</span>
-              <span
-                id="diagnostics-group-count"
-                class="tv-mono rounded bg-[var(--tv-surface)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--tv-ink-secondary)] border border-[var(--tv-border)]"
-              >
-                {length(@secondary_groups)}
-              </span>
-            </button>
-
-            <%!-- Interactive LIVE / PAUSED Stream Control & Local Timestamp --%>
-            <div
-              id="telemetry-heartbeat"
-              class="flex items-center gap-2 text-xs sm:border-l sm:border-[var(--tv-border)] sm:pl-3"
-            >
+              <%!-- Diagnostics Slide-Over Drawer Trigger (auto-hidden when all diagnostic registers are nil) --%>
               <button
-                :if={not @time_range.pinned?}
+                :if={@secondary_groups != []}
                 type="button"
-                id="stream-pause-toggle"
-                phx-click="toggle_stream_pause"
-                aria-pressed={to_string(@stream_paused?)}
-                title={
-                  if(@stream_paused?,
-                    do: gettext("Stream paused — click to resume live telemetry"),
-                    else: gettext("Live stream active — click to pause updates")
-                  )
-                }
+                id="diagnostics-drawer-trigger"
+                phx-click="toggle_diagnostics"
+                aria-haspopup="dialog"
+                aria-expanded={to_string(@diagnostics_open)}
                 class={[
-                  "inline-flex cursor-pointer items-center gap-1.5 rounded border px-2 py-1 text-[11px] font-semibold tracking-wide transition-colors duration-150",
-                  cond do
-                    @stream_paused? ->
-                      "border-[var(--tv-warn-border)] bg-[var(--tv-warn-soft)] text-[var(--tv-warn)] hover:brightness-95"
-
-                    @latest_reading ->
-                      "border-[var(--tv-ok-border)] bg-[var(--tv-ok-soft)] text-[var(--tv-ok)] hover:brightness-95"
-
-                    true ->
-                      "border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] text-[var(--tv-ink-muted)] hover:text-[var(--tv-ink)]"
-                  end
+                  "inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors duration-150",
+                  if(@diagnostics_open,
+                    do:
+                      "border-[var(--tv-accent)] bg-[var(--tv-accent-soft)] text-[var(--tv-accent-ink)]",
+                    else:
+                      "border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] text-[var(--tv-ink-secondary)] hover:border-[var(--tv-border-strong)] hover:bg-[var(--tv-surface-hover)] hover:text-[var(--tv-ink)]"
+                  )
                 ]}
               >
-                <%= if @stream_paused? do %>
-                  <.icon name="hero-pause-micro" class="size-3 shrink-0" />
-                  <span>{gettext("PAUSED")}</span>
-                  <span
-                    :if={@buffered_readings_count > 0}
-                    id="paused-buffer-count"
-                    class="tv-mono rounded bg-[var(--tv-surface)] px-1 py-px text-[10px] font-semibold text-[var(--tv-warn)] border border-[var(--tv-warn-border)]"
-                  >
-                    +{@buffered_readings_count}
-                  </span>
-                <% else %>
-                  <span class={[
-                    "size-1.5 rounded-full",
-                    if(@latest_reading,
-                      do: "tv-live-dot bg-[var(--tv-ok)]",
-                      else: "bg-[var(--tv-ink-muted)]"
-                    )
-                  ]} />
-                  <span>{if(@latest_reading, do: gettext("LIVE"), else: gettext("STANDBY"))}</span>
-                <% end %>
+                <.icon name="hero-adjustments-horizontal-micro" class="size-3.5 shrink-0" />
+                <span>{gettext("Diagnostics")}</span>
+                <span
+                  id="diagnostics-group-count"
+                  class="tv-mono rounded bg-[var(--tv-surface)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--tv-ink-secondary)] border border-[var(--tv-border)]"
+                >
+                  {length(@secondary_groups)}
+                </span>
               </button>
 
-              <%= if @latest_reading do %>
-                <time
-                  id="last-reading-timestamp"
-                  phx-hook="LocalTime"
-                  data-unix-ms={DateTime.to_unix(@latest_reading.inserted_at, :millisecond)}
-                  datetime={DateTime.to_iso8601(@latest_reading.inserted_at)}
-                  class="tv-mono text-[var(--tv-ink-secondary)]"
+              <%!-- Interactive LIVE / PAUSED Stream Control & Local Timestamp --%>
+              <div
+                id="telemetry-heartbeat"
+                class="flex items-center gap-2 text-xs sm:border-l sm:border-[var(--tv-border)] sm:pl-3"
+              >
+                <button
+                  :if={not @time_range.pinned?}
+                  type="button"
+                  id="stream-pause-toggle"
+                  phx-click="toggle_stream_pause"
+                  aria-pressed={to_string(@stream_paused?)}
+                  title={
+                    if(@stream_paused?,
+                      do: gettext("Stream paused — click to resume live telemetry"),
+                      else: gettext("Live stream active — click to pause updates")
+                    )
+                  }
+                  class={[
+                    "inline-flex cursor-pointer items-center gap-1.5 rounded border px-2 py-1 text-[11px] font-semibold tracking-wide transition-colors duration-150",
+                    cond do
+                      @stream_paused? ->
+                        "border-[var(--tv-warn-border)] bg-[var(--tv-warn-soft)] text-[var(--tv-warn)] hover:brightness-95"
+
+                      @latest_reading ->
+                        "border-[var(--tv-ok-border)] bg-[var(--tv-ok-soft)] text-[var(--tv-ok)] hover:brightness-95"
+
+                      true ->
+                        "border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] text-[var(--tv-ink-muted)] hover:text-[var(--tv-ink)]"
+                    end
+                  ]}
                 >
-                  {Telemetry.format_timestamp(@latest_reading.inserted_at)}
-                </time>
-              <% else %>
-                <span id="last-reading-timestamp" class="tv-mono text-[var(--tv-ink-secondary)]">
-                  {if(@time_range.pinned?,
-                    do: gettext("No readings in range"),
-                    else: gettext("No readings yet")
-                  )}
-                </span>
-              <% end %>
+                  <%= if @stream_paused? do %>
+                    <.icon name="hero-pause-micro" class="size-3 shrink-0" />
+                    <span>{gettext("PAUSED")}</span>
+                    <span
+                      :if={@buffered_readings_count > 0}
+                      id="paused-buffer-count"
+                      class="tv-mono rounded bg-[var(--tv-surface)] px-1 py-px text-[10px] font-semibold text-[var(--tv-warn)] border border-[var(--tv-warn-border)]"
+                    >
+                      +{@buffered_readings_count}
+                    </span>
+                  <% else %>
+                    <span class={[
+                      "size-1.5 rounded-full",
+                      if(@latest_reading,
+                        do: "tv-live-dot bg-[var(--tv-ok)]",
+                        else: "bg-[var(--tv-ink-muted)]"
+                      )
+                    ]} />
+                    <span>{if(@latest_reading, do: gettext("LIVE"), else: gettext("STANDBY"))}</span>
+                  <% end %>
+                </button>
+
+                <%= if @latest_reading do %>
+                  <time
+                    id="last-reading-timestamp"
+                    phx-hook="LocalTime"
+                    data-unix-ms={DateTime.to_unix(@latest_reading.inserted_at, :millisecond)}
+                    datetime={DateTime.to_iso8601(@latest_reading.inserted_at)}
+                    class="tv-mono text-[var(--tv-ink-secondary)]"
+                  >
+                    {Telemetry.format_timestamp(@latest_reading.inserted_at)}
+                  </time>
+                <% else %>
+                  <span id="last-reading-timestamp" class="tv-mono text-[var(--tv-ink-secondary)]">
+                    {if(@time_range.pinned?,
+                      do: gettext("No readings in range"),
+                      else: gettext("No readings yet")
+                    )}
+                  </span>
+                <% end %>
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+        </div>
 
         <%= cond do %>
           <% is_nil(@selected_device) -> %>
@@ -964,7 +1039,7 @@ defmodule TrivoltexWeb.DashboardLive do
                 </div>
               </div>
 
-              <%!-- Energy Totals (Bidirectional ept_c/ept_g or fallback ept) --%>
+              <%!-- Energy Totals (Period Rollups: Today, This Month/Cycle, Last Month/Cycle + Odometer) --%>
               <div id="energy-totals-panel" class="flex flex-col justify-between p-5 lg:col-span-4">
                 <div class="flex items-center justify-between gap-2">
                   <h2 class="text-sm font-semibold text-[var(--tv-ink)]">
@@ -982,6 +1057,19 @@ defmodule TrivoltexWeb.DashboardLive do
                   </span>
                 </div>
 
+                <% export_rate = Settings.effective_export_rate(@settings) %>
+                <% import_rate = @settings.import_rate %>
+                <% this_cycle_label =
+                  if(@settings.billing_cycle_day == 1,
+                    do: gettext("This Month"),
+                    else: gettext("This Cycle")
+                  ) %>
+                <% last_cycle_label =
+                  if(@settings.billing_cycle_day == 1,
+                    do: gettext("Last Month"),
+                    else: gettext("Last Cycle")
+                  ) %>
+
                 <%= case @energy_summary do %>
                   <% %{
                     mode: :bidirectional,
@@ -991,99 +1079,320 @@ defmodule TrivoltexWeb.DashboardLive do
                     net_magnitude: net_magnitude,
                     net_basis: net_basis
                   } -> %>
-                    <div class="mt-4 grid grid-cols-2 gap-4">
-                      <div id="metric-ept-c">
-                        <div class="flex items-center gap-1.5 text-xs text-[var(--tv-ink-muted)]">
-                          <.icon
-                            name="hero-arrow-down-left-micro"
-                            class="size-3.5 text-[var(--tv-import)]"
-                          />
-                          <span>{gettext("Consumed")}</span>
+                    <%!-- Primary: Today & This Month / Cycle --%>
+                    <div class="mt-3.5 grid grid-cols-2 gap-3.5">
+                      <div id="energy-rollup-today" class="space-y-2">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--tv-ink-muted)]">
+                          {gettext("Today")}
                         </div>
-                        <div class="mt-1 flex items-baseline gap-1">
-                          <span class="tv-mono text-2xl font-semibold tracking-[-0.02em] text-[var(--tv-ink)]">
-                            {Telemetry.format_number(consumed, 2)}
-                          </span>
-                          <span class="tv-mono text-xs text-[var(--tv-ink-secondary)]">kWh</span>
+                        <div class="space-y-1.5">
+                          <div>
+                            <div class="flex items-baseline gap-1">
+                              <.icon
+                                name="hero-arrow-up-right-micro"
+                                class="size-3 shrink-0 self-center text-[var(--tv-export)]"
+                              />
+                              <span class="tv-mono text-lg font-semibold tracking-[-0.02em] text-[var(--tv-export)] leading-none">
+                                {Telemetry.format_number(@period_rollups.today.exported_kwh, 2)}
+                              </span>
+                              <span class="tv-mono text-[11px] text-[var(--tv-ink-secondary)]">
+                                kWh
+                              </span>
+                            </div>
+                            <div
+                              :if={is_number(@period_rollups.today.exported_kwh)}
+                              class="tv-mono pl-4 text-[11px] text-[var(--tv-ink-muted)]"
+                            >
+                              {gettext("Est. %{amount}",
+                                amount:
+                                  Settings.format_currency(
+                                    Settings.estimate_cost(
+                                      @period_rollups.today.exported_kwh,
+                                      export_rate
+                                    ),
+                                    @settings
+                                  )
+                              )}
+                            </div>
+                          </div>
+                          <div>
+                            <div class="flex items-baseline gap-1">
+                              <.icon
+                                name="hero-arrow-down-left-micro"
+                                class="size-3 shrink-0 self-center text-[var(--tv-warn)]"
+                              />
+                              <span class="tv-mono text-lg font-semibold tracking-[-0.02em] text-[var(--tv-ink)] leading-none">
+                                {Telemetry.format_number(@period_rollups.today.imported_kwh, 2)}
+                              </span>
+                              <span class="tv-mono text-[11px] text-[var(--tv-ink-secondary)]">
+                                kWh
+                              </span>
+                            </div>
+                            <div
+                              :if={is_number(@period_rollups.today.imported_kwh)}
+                              class="tv-mono pl-4 text-[11px] text-[var(--tv-ink-muted)]"
+                            >
+                              {gettext("Est. %{amount}",
+                                amount:
+                                  Settings.format_currency(
+                                    Settings.estimate_cost(
+                                      @period_rollups.today.imported_kwh,
+                                      import_rate
+                                    ),
+                                    @settings
+                                  )
+                              )}
+                            </div>
+                          </div>
                         </div>
                       </div>
 
-                      <div id="metric-ept-g">
-                        <div class="flex items-center gap-1.5 text-xs text-[var(--tv-ink-muted)]">
-                          <.icon
-                            name="hero-arrow-up-right-micro"
-                            class="size-3.5 text-[var(--tv-export)]"
-                          />
-                          <span>{gettext("Generated")}</span>
+                      <div id="energy-rollup-this-cycle" class="space-y-2">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--tv-ink-muted)]">
+                          {this_cycle_label}
                         </div>
-                        <div class="mt-1 flex items-baseline gap-1">
-                          <span class="tv-mono text-2xl font-semibold tracking-[-0.02em] text-[var(--tv-export)]">
-                            {Telemetry.format_number(generated, 2)}
-                          </span>
-                          <span class="tv-mono text-xs text-[var(--tv-ink-secondary)]">kWh</span>
+                        <div class="space-y-1.5">
+                          <div>
+                            <div class="flex items-baseline gap-1">
+                              <.icon
+                                name="hero-arrow-up-right-micro"
+                                class="size-3 shrink-0 self-center text-[var(--tv-export)]"
+                              />
+                              <span class="tv-mono text-lg font-semibold tracking-[-0.02em] text-[var(--tv-export)] leading-none">
+                                {Telemetry.format_number(@period_rollups.this_cycle.exported_kwh, 2)}
+                              </span>
+                              <span class="tv-mono text-[11px] text-[var(--tv-ink-secondary)]">
+                                kWh
+                              </span>
+                            </div>
+                            <div
+                              :if={is_number(@period_rollups.this_cycle.exported_kwh)}
+                              class="tv-mono pl-4 text-[11px] text-[var(--tv-ink-muted)]"
+                            >
+                              {gettext("Est. %{amount}",
+                                amount:
+                                  Settings.format_currency(
+                                    Settings.estimate_cost(
+                                      @period_rollups.this_cycle.exported_kwh,
+                                      export_rate
+                                    ),
+                                    @settings
+                                  )
+                              )}
+                            </div>
+                          </div>
+                          <div>
+                            <div class="flex items-baseline gap-1">
+                              <.icon
+                                name="hero-arrow-down-left-micro"
+                                class="size-3 shrink-0 self-center text-[var(--tv-warn)]"
+                              />
+                              <span class="tv-mono text-lg font-semibold tracking-[-0.02em] text-[var(--tv-ink)] leading-none">
+                                {Telemetry.format_number(@period_rollups.this_cycle.imported_kwh, 2)}
+                              </span>
+                              <span class="tv-mono text-[11px] text-[var(--tv-ink-secondary)]">
+                                kWh
+                              </span>
+                            </div>
+                            <div
+                              :if={is_number(@period_rollups.this_cycle.imported_kwh)}
+                              class="tv-mono pl-4 text-[11px] text-[var(--tv-ink-muted)]"
+                            >
+                              {gettext("Est. %{amount}",
+                                amount:
+                                  Settings.format_currency(
+                                    Settings.estimate_cost(
+                                      @period_rollups.this_cycle.imported_kwh,
+                                      import_rate
+                                    ),
+                                    @settings
+                                  )
+                              )}
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </div>
 
-                    <div
-                      id="metric-energy-net"
-                      class="mt-5 flex items-center justify-between gap-2 border-t border-[var(--tv-border)] pt-3 text-xs"
-                    >
-                      <div class="flex items-baseline gap-1.5">
-                        <%= case net_direction do %>
-                          <% :export -> %>
-                            <span class="font-semibold text-[var(--tv-export)]">
-                              {gettext("Net Export")}
+                    <%!-- Secondary: Last Month / Cycle & Lifetime Odometer --%>
+                    <div class="mt-4 space-y-1.5 border-t border-[var(--tv-border)] pt-2.5 text-[11px]">
+                      <div
+                        id="energy-rollup-last-cycle"
+                        class="flex items-center justify-between gap-2 text-[var(--tv-ink-secondary)]"
+                      >
+                        <span class="text-[var(--tv-ink-muted)]">{last_cycle_label}</span>
+                        <%= if @period_rollups.last_cycle.has_readings? and
+                              (is_number(@period_rollups.last_cycle.exported_kwh) or
+                                 is_number(@period_rollups.last_cycle.imported_kwh)) do %>
+                          <span class="tv-mono flex items-center gap-2 font-medium">
+                            <span class="text-[var(--tv-export)]">
+                              ↑ {Telemetry.format_number(
+                                @period_rollups.last_cycle.exported_kwh,
+                                1
+                              )}
                             </span>
-                          <% :import -> %>
-                            <span class="font-semibold text-[var(--tv-import)]">
-                              {gettext("Net Import")}
+                            <span class="text-[var(--tv-ink)]">
+                              ↓ {Telemetry.format_number(
+                                @period_rollups.last_cycle.imported_kwh,
+                                1
+                              )} kWh
                             </span>
-                          <% :balanced -> %>
-                            <span class="font-medium text-[var(--tv-ink-secondary)]">
-                              {gettext("Net Balanced")}
-                            </span>
-                          <% :unavailable -> %>
-                            <span class="text-[var(--tv-ink-muted)]">
-                              {gettext("Net Energy Balance")}
-                            </span>
+                          </span>
+                        <% else %>
+                          <span class="tv-mono text-[var(--tv-ink-muted)]">—</span>
                         <% end %>
-                        <span :if={net_basis} class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">
-                          ({translate_net_basis(net_basis)})
+                      </div>
+
+                      <div class="flex items-center justify-between gap-2 text-[var(--tv-ink-muted)]">
+                        <span>{gettext("Odometer")}</span>
+                        <span class="tv-mono flex items-center gap-2">
+                          <span id="metric-ept-g" class="text-[var(--tv-export)]">
+                            ↑ {Telemetry.format_number(generated, 1)}
+                          </span>
+                          <span id="metric-ept-c" class="text-[var(--tv-ink-secondary)]">
+                            ↓ {Telemetry.format_number(consumed, 1)} kWh
+                          </span>
                         </span>
                       </div>
-                      <span class={[
-                        "tv-mono font-semibold",
-                        case net_direction do
-                          :export -> "text-[var(--tv-export)]"
-                          :import -> "text-[var(--tv-import)]"
-                          _ -> "text-[var(--tv-ink)]"
-                        end
-                      ]}>
-                        {if(is_number(net_magnitude),
-                          do: "#{Telemetry.format_number(net_magnitude, 2)} kWh",
-                          else: "—"
-                        )}
-                      </span>
+
+                      <div
+                        id="metric-energy-net"
+                        class="flex items-center justify-between gap-2"
+                      >
+                        <div class="flex items-baseline gap-1">
+                          <%= case net_direction do %>
+                            <% :export -> %>
+                              <span class="font-medium text-[var(--tv-export)]">
+                                {gettext("Net Export")}
+                              </span>
+                            <% :import -> %>
+                              <span class="font-medium text-[var(--tv-import)]">
+                                {gettext("Net Import")}
+                              </span>
+                            <% :balanced -> %>
+                              <span class="font-medium text-[var(--tv-ink-secondary)]">
+                                {gettext("Net Balanced")}
+                              </span>
+                            <% :unavailable -> %>
+                              <span class="text-[var(--tv-ink-muted)]">
+                                {gettext("Net Energy Balance")}
+                              </span>
+                          <% end %>
+                          <span
+                            :if={net_basis}
+                            class="tv-mono text-[10px] text-[var(--tv-ink-muted)]"
+                          >
+                            ({translate_net_basis(net_basis)})
+                          </span>
+                        </div>
+                        <span class={[
+                          "tv-mono font-semibold",
+                          case net_direction do
+                            :export -> "text-[var(--tv-export)]"
+                            :import -> "text-[var(--tv-import)]"
+                            _ -> "text-[var(--tv-ink)]"
+                          end
+                        ]}>
+                          {if(is_number(net_magnitude),
+                            do: "#{Telemetry.format_number(net_magnitude, 2)} kWh",
+                            else: "—"
+                          )}
+                        </span>
+                      </div>
                     </div>
                   <% %{mode: :total, total: total} -> %>
-                    <div id="metric-ept-total" class="mt-4">
-                      <div class="text-xs text-[var(--tv-ink-muted)]">
-                        {gettext("Cumulative Active Energy")}
+                    <%!-- Primary: Today & This Month / Cycle Consumed --%>
+                    <div class="mt-3.5 grid grid-cols-2 gap-3.5">
+                      <div id="energy-rollup-today">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--tv-ink-muted)]">
+                          {gettext("Today")}
+                        </div>
+                        <div class="mt-1.5 flex items-baseline gap-1">
+                          <span class="tv-mono text-2xl font-semibold tracking-[-0.02em] text-[var(--tv-ink)] leading-none">
+                            {Telemetry.format_number(@period_rollups.today.consumed_kwh, 2)}
+                          </span>
+                          <span class="tv-mono text-xs text-[var(--tv-ink-secondary)]">kWh</span>
+                        </div>
+                        <div
+                          :if={is_number(@period_rollups.today.consumed_kwh)}
+                          class="tv-mono mt-1 text-xs text-[var(--tv-ink-muted)]"
+                        >
+                          {gettext("Est. %{amount}",
+                            amount:
+                              Settings.format_currency(
+                                Settings.estimate_cost(
+                                  @period_rollups.today.consumed_kwh,
+                                  import_rate
+                                ),
+                                @settings
+                              )
+                          )}
+                        </div>
                       </div>
-                      <div class="mt-1 flex items-baseline gap-1.5">
-                        <span class="tv-mono text-3xl font-semibold tracking-[-0.03em] text-[var(--tv-ink)]">
-                          {Telemetry.format_number(total, 2)}
-                        </span>
-                        <span class="tv-mono text-sm text-[var(--tv-ink-secondary)]">kWh</span>
+
+                      <div id="energy-rollup-this-cycle">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--tv-ink-muted)]">
+                          {this_cycle_label}
+                        </div>
+                        <div class="mt-1.5 flex items-baseline gap-1">
+                          <span class="tv-mono text-2xl font-semibold tracking-[-0.02em] text-[var(--tv-ink)] leading-none">
+                            {Telemetry.format_number(@period_rollups.this_cycle.consumed_kwh, 2)}
+                          </span>
+                          <span class="tv-mono text-xs text-[var(--tv-ink-secondary)]">kWh</span>
+                        </div>
+                        <div
+                          :if={is_number(@period_rollups.this_cycle.consumed_kwh)}
+                          class="tv-mono mt-1 text-xs text-[var(--tv-ink-muted)]"
+                        >
+                          {gettext("Est. %{amount}",
+                            amount:
+                              Settings.format_currency(
+                                Settings.estimate_cost(
+                                  @period_rollups.this_cycle.consumed_kwh,
+                                  import_rate
+                                ),
+                                @settings
+                              )
+                          )}
+                        </div>
                       </div>
                     </div>
 
-                    <div class="mt-5 flex items-center justify-between border-t border-[var(--tv-border)] pt-3 text-xs">
-                      <span class="text-[var(--tv-ink-muted)]">{gettext("Metering Mode")}</span>
-                      <span class="font-medium text-[var(--tv-ink-secondary)]">
-                        {gettext("Totalizer")}
-                      </span>
+                    <%!-- Secondary: Last Month / Cycle & Lifetime Odometer --%>
+                    <div class="mt-4 space-y-1.5 border-t border-[var(--tv-border)] pt-2.5 text-[11px]">
+                      <div
+                        id="energy-rollup-last-cycle"
+                        class="flex items-center justify-between gap-2 text-[var(--tv-ink-secondary)]"
+                      >
+                        <span class="text-[var(--tv-ink-muted)]">{last_cycle_label}</span>
+                        <%= if @period_rollups.last_cycle.has_readings? and
+                              is_number(@period_rollups.last_cycle.consumed_kwh) do %>
+                          <span class="tv-mono font-medium text-[var(--tv-ink)]">
+                            {Telemetry.format_number(@period_rollups.last_cycle.consumed_kwh, 2)} kWh
+                            <span class="text-[var(--tv-ink-muted)]">
+                              · {Settings.format_currency(
+                                Settings.estimate_cost(
+                                  @period_rollups.last_cycle.consumed_kwh,
+                                  import_rate
+                                ),
+                                @settings
+                              )}
+                            </span>
+                          </span>
+                        <% else %>
+                          <span class="tv-mono text-[var(--tv-ink-muted)]">—</span>
+                        <% end %>
+                      </div>
+
+                      <div
+                        id="metric-ept-total"
+                        class="flex items-center justify-between gap-2 text-[var(--tv-ink-muted)]"
+                      >
+                        <span>{gettext("Odometer")}</span>
+                        <span class="tv-mono font-medium text-[var(--tv-ink-secondary)]">
+                          {Telemetry.format_number(total, 2)} kWh
+                        </span>
+                      </div>
                     </div>
                   <% _ -> %>
                     <div class="mt-4 text-sm text-[var(--tv-ink-muted)]">
@@ -1100,8 +1409,10 @@ defmodule TrivoltexWeb.DashboardLive do
                 <h2 class="text-sm font-semibold text-[var(--tv-ink)]">{gettext("Grid Health")}</h2>
 
                 <dl class="mt-3 divide-y divide-[var(--tv-border)] text-sm">
-                  <%!-- System Power Factor (pft, flagging < 0.92) --%>
-                  <% low_pft? = Telemetry.low_power_factor?(@latest_reading.pft) %>
+                  <%!-- System Power Factor (pft, evaluated by magnitude |pft| < settings.pf_threshold) --%>
+                  <% low_pft? =
+                    Telemetry.low_power_factor?(@latest_reading.pft, @settings.pf_threshold) %>
+                  <% exporting_pft? = Telemetry.exporting_power_factor?(@latest_reading.pft) %>
                   <div
                     id="metric-pft"
                     class={[
@@ -1113,14 +1424,21 @@ defmodule TrivoltexWeb.DashboardLive do
                       <span>{gettext("Power Factor")}</span>
                       <span class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">pft</span>
                     </dt>
-                    <dd class="flex items-center gap-2">
+                    <dd class="flex items-center gap-1.5">
+                      <span
+                        :if={exporting_pft?}
+                        id="pft-export-badge"
+                        class="inline-flex items-center rounded border border-[var(--tv-export-border)] bg-[var(--tv-export-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--tv-export)]"
+                      >
+                        {gettext("Export")}
+                      </span>
                       <span
                         :if={low_pft?}
                         id="pft-warning-badge"
                         class="inline-flex items-center gap-1 rounded border border-[var(--tv-warn-border)] bg-[var(--tv-surface)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--tv-warn)]"
                       >
                         <.icon name="hero-exclamation-triangle-micro" class="size-3.5" />
-                        <span>&lt; 0.92</span>
+                        <span>&lt; {Telemetry.format_number(@settings.pf_threshold, 2)}</span>
                       </span>
                       <span class={[
                         "tv-mono font-semibold",
@@ -1216,16 +1534,17 @@ defmodule TrivoltexWeb.DashboardLive do
                   data-bucket-seconds={@bucket_spec.bucket_seconds}
                   data-timezone={@time_range.timezone}
                   data-window-seconds={TimeRange.span_seconds(@time_range)}
+                  data-settings={Jason.encode!(Settings.to_chart_payload(@settings))}
                   data-initial-points={Jason.encode!(@chart_points)}
                   data-i18n={Jason.encode!(chart_i18n())}
                 />
               </div>
 
               <div class="rounded-lg border border-[var(--tv-border)] bg-[var(--tv-surface)] p-4 sm:p-5">
-                <div class="mb-3 flex items-center justify-between gap-2">
+                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div class="flex items-center gap-2">
-                    <h2 class="text-sm font-semibold text-[var(--tv-ink)]">
-                      {gettext("RMS Voltage Trend")}
+                    <h2 id="secondary-chart-title" class="text-sm font-semibold text-[var(--tv-ink)]">
+                      {secondary_chart_title(@secondary_chart_metric)}
                     </h2>
                     <span
                       id="voltage-bucket-badge"
@@ -1234,13 +1553,72 @@ defmodule TrivoltexWeb.DashboardLive do
                       {translate_bucket_label(@bucket_spec.label)}
                     </span>
                   </div>
-                  <span class="tv-mono text-xs text-[var(--tv-ink-muted)]">V RMS</span>
+                  <div class="flex items-center gap-2.5">
+                    <div
+                      id="chart-metric-switcher"
+                      role="group"
+                      aria-label={gettext("Chart metric")}
+                      class="inline-flex items-center rounded-md border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] p-0.5 text-[11px] font-medium"
+                    >
+                      <button
+                        type="button"
+                        id="chart-metric-voltage"
+                        phx-click="select_secondary_metric"
+                        phx-value-metric="voltage"
+                        aria-pressed={to_string(@secondary_chart_metric == "voltage")}
+                        class={[
+                          "cursor-pointer rounded-[4px] px-2 py-0.5 transition-colors duration-150",
+                          if(@secondary_chart_metric == "voltage",
+                            do: "bg-[var(--tv-surface)] text-[var(--tv-ink)] shadow-xs",
+                            else: "text-[var(--tv-ink-muted)] hover:text-[var(--tv-ink)]"
+                          )
+                        ]}
+                      >
+                        {gettext("Voltage")}
+                      </button>
+                      <button
+                        type="button"
+                        id="chart-metric-current"
+                        phx-click="select_secondary_metric"
+                        phx-value-metric="current"
+                        aria-pressed={to_string(@secondary_chart_metric == "current")}
+                        class={[
+                          "cursor-pointer rounded-[4px] px-2 py-0.5 transition-colors duration-150",
+                          if(@secondary_chart_metric == "current",
+                            do: "bg-[var(--tv-surface)] text-[var(--tv-ink)] shadow-xs",
+                            else: "text-[var(--tv-ink-muted)] hover:text-[var(--tv-ink)]"
+                          )
+                        ]}
+                      >
+                        {gettext("Current")}
+                      </button>
+                      <button
+                        type="button"
+                        id="chart-metric-pf"
+                        phx-click="select_secondary_metric"
+                        phx-value-metric="pf"
+                        aria-pressed={to_string(@secondary_chart_metric == "pf")}
+                        class={[
+                          "cursor-pointer rounded-[4px] px-2 py-0.5 transition-colors duration-150",
+                          if(@secondary_chart_metric == "pf",
+                            do: "bg-[var(--tv-surface)] text-[var(--tv-ink)] shadow-xs",
+                            else: "text-[var(--tv-ink-muted)] hover:text-[var(--tv-ink)]"
+                          )
+                        ]}
+                      >
+                        {gettext("PF")}
+                      </button>
+                    </div>
+                    <span id="secondary-chart-unit" class="tv-mono text-xs text-[var(--tv-ink-muted)]">
+                      {secondary_chart_unit(@secondary_chart_metric)}
+                    </span>
+                  </div>
                 </div>
                 <div
                   id="voltage-trend-chart"
                   phx-hook="TelemetryChart"
                   phx-update="ignore"
-                  data-chart-kind="voltage"
+                  data-chart-kind={@secondary_chart_metric}
                   data-device-id={@selected_device.id}
                   data-from-ms={DateTime.to_unix(@time_range.from_utc, :millisecond)}
                   data-to-ms={DateTime.to_unix(@time_range.to_utc, :millisecond)}
@@ -1249,6 +1627,7 @@ defmodule TrivoltexWeb.DashboardLive do
                   data-bucket-seconds={@bucket_spec.bucket_seconds}
                   data-timezone={@time_range.timezone}
                   data-window-seconds={TimeRange.span_seconds(@time_range)}
+                  data-settings={Jason.encode!(Settings.to_chart_payload(@settings))}
                   data-initial-points={Jason.encode!(@chart_points)}
                   data-i18n={Jason.encode!(chart_i18n())}
                 />
@@ -1293,6 +1672,7 @@ defmodule TrivoltexWeb.DashboardLive do
                 <% end %>
               </div>
 
+              <% show_phase_today? = has_phase_energy?(@latest_reading, @period_rollups) %>
               <%= if @phase_matrix.active_phases != [] do %>
                 <div class="overflow-x-auto">
                   <table class="min-w-full divide-y divide-[var(--tv-border)] text-left text-xs sm:text-sm">
@@ -1321,6 +1701,13 @@ defmodule TrivoltexWeb.DashboardLive do
                           {gettext("PF")}
                         </th>
                         <th class="px-3 py-2.5 text-right sm:px-5">{gettext("Share")}</th>
+                        <th
+                          :if={show_phase_today?}
+                          id="phase-col-today"
+                          class="px-3 py-2.5 text-right sm:px-5"
+                        >
+                          {gettext("Today")}
+                        </th>
                       </tr>
                     </thead>
                     <tbody class="divide-y divide-[var(--tv-border)]">
@@ -1396,25 +1783,33 @@ defmodule TrivoltexWeb.DashboardLive do
                           :if={@phase_matrix.has_power_factor?}
                           class="tv-mono whitespace-nowrap px-2.5 py-2.5 text-right sm:px-4 sm:py-3"
                         >
-                          <span class={[
-                            "inline-flex items-center gap-1 font-medium",
-                            cond do
-                              phase.low_pf? ->
-                                "rounded bg-[var(--tv-warn-soft)] px-1.5 py-0.5 text-[var(--tv-warn)]"
+                          <span class="inline-flex items-center justify-end gap-1.5">
+                            <span
+                              :if={phase.exporting_pf?}
+                              class="rounded border border-[var(--tv-export-border)] bg-[var(--tv-export-soft)] px-1 py-px text-[10px] font-semibold text-[var(--tv-export)]"
+                            >
+                              {gettext("Exp")}
+                            </span>
+                            <span class={[
+                              "inline-flex items-center gap-1 font-medium",
+                              cond do
+                                phase.low_pf? ->
+                                  "rounded bg-[var(--tv-warn-soft)] px-1.5 py-0.5 text-[var(--tv-warn)]"
 
-                              is_nil(phase.power_factor) ->
-                                "text-[var(--tv-ink-muted)]"
+                                is_nil(phase.power_factor) ->
+                                  "text-[var(--tv-ink-muted)]"
 
-                              true ->
-                                "text-[var(--tv-ink)]"
-                            end
-                          ]}>
-                            <.icon
-                              :if={phase.low_pf?}
-                              name="hero-exclamation-triangle-micro"
-                              class="size-3.5"
-                            />
-                            {Telemetry.format_number(phase.power_factor, 3)}
+                                true ->
+                                  "text-[var(--tv-ink)]"
+                              end
+                            ]}>
+                              <.icon
+                                :if={phase.low_pf?}
+                                name="hero-exclamation-triangle-micro"
+                                class="size-3.5"
+                              />
+                              {Telemetry.format_number(phase.power_factor, 3)}
+                            </span>
                           </span>
                         </td>
 
@@ -1423,6 +1818,27 @@ defmodule TrivoltexWeb.DashboardLive do
                             do: "#{Telemetry.format_number(phase.load_share_pct, 1)}%",
                             else: "—"
                           )}
+                        </td>
+
+                        <td
+                          :if={show_phase_today?}
+                          id={"phase-today-#{phase.key}"}
+                          class="tv-mono whitespace-nowrap px-3 py-2.5 text-right sm:px-5 sm:py-3"
+                        >
+                          <% phase_kwh = Map.get(@period_rollups.today.phases, phase.key) %>
+                          <%= if is_number(phase_kwh) do %>
+                            <div class="font-medium text-[var(--tv-ink)]">
+                              {Telemetry.format_number(phase_kwh, 2)} kWh
+                            </div>
+                            <div class="text-[10px] text-[var(--tv-ink-muted)]">
+                              {Settings.format_currency(
+                                Settings.estimate_cost(phase_kwh, @settings.import_rate),
+                                @settings
+                              )}
+                            </div>
+                          <% else %>
+                            <span class="text-[var(--tv-ink-muted)]">—</span>
+                          <% end %>
                         </td>
                       </tr>
                     </tbody>
@@ -1496,26 +1912,37 @@ defmodule TrivoltexWeb.DashboardLive do
                           :if={@phase_matrix.has_power_factor?}
                           class="tv-mono whitespace-nowrap px-2.5 py-2.5 text-right sm:px-4 sm:py-3"
                         >
-                          <% total_low_pf? = Telemetry.low_power_factor?(@latest_reading.pft) %>
-                          <span class={[
-                            "inline-flex items-center gap-1 font-semibold",
-                            cond do
-                              total_low_pf? ->
-                                "rounded bg-[var(--tv-warn-soft)] px-1.5 py-0.5 text-[var(--tv-warn)]"
+                          <% total_low_pf? =
+                            Telemetry.low_power_factor?(@latest_reading.pft, @settings.pf_threshold) %>
+                          <% total_exporting_pf? =
+                            Telemetry.exporting_power_factor?(@latest_reading.pft) %>
+                          <span class="inline-flex items-center justify-end gap-1.5">
+                            <span
+                              :if={total_exporting_pf?}
+                              class="rounded border border-[var(--tv-export-border)] bg-[var(--tv-export-soft)] px-1 py-px text-[10px] font-semibold text-[var(--tv-export)]"
+                            >
+                              {gettext("Exp")}
+                            </span>
+                            <span class={[
+                              "inline-flex items-center gap-1 font-semibold",
+                              cond do
+                                total_low_pf? ->
+                                  "rounded bg-[var(--tv-warn-soft)] px-1.5 py-0.5 text-[var(--tv-warn)]"
 
-                              is_nil(@latest_reading.pft) ->
-                                "text-[var(--tv-ink-muted)]"
+                                is_nil(@latest_reading.pft) ->
+                                  "text-[var(--tv-ink-muted)]"
 
-                              true ->
-                                "text-[var(--tv-ink)]"
-                            end
-                          ]}>
-                            <.icon
-                              :if={total_low_pf?}
-                              name="hero-exclamation-triangle-micro"
-                              class="size-3.5"
-                            />
-                            {Telemetry.format_number(@latest_reading.pft, 3)}
+                                true ->
+                                  "text-[var(--tv-ink)]"
+                              end
+                            ]}>
+                              <.icon
+                                :if={total_low_pf?}
+                                name="hero-exclamation-triangle-micro"
+                                class="size-3.5"
+                              />
+                              {Telemetry.format_number(@latest_reading.pft, 3)}
+                            </span>
                           </span>
                         </td>
 
@@ -1525,6 +1952,30 @@ defmodule TrivoltexWeb.DashboardLive do
                             else: "—"
                           )}
                         </td>
+
+                        <td
+                          :if={show_phase_today?}
+                          id="phase-today-total"
+                          class="tv-mono whitespace-nowrap px-3 py-2.5 text-right sm:px-5 sm:py-3"
+                        >
+                          <% total_today_kwh = total_phase_today_kwh(@period_rollups) %>
+                          <%= if is_number(total_today_kwh) do %>
+                            <div class="font-semibold text-[var(--tv-ink)]">
+                              {Telemetry.format_number(total_today_kwh, 2)} kWh
+                            </div>
+                            <div class="text-[10px] text-[var(--tv-ink-muted)]">
+                              {Settings.format_currency(
+                                Settings.estimate_cost(
+                                  total_today_kwh,
+                                  @settings.import_rate
+                                ),
+                                @settings
+                              )}
+                            </div>
+                          <% else %>
+                            <span class="text-[var(--tv-ink-muted)]">—</span>
+                          <% end %>
+                        </td>
                       </tr>
                     </tfoot>
                   </table>
@@ -1532,7 +1983,8 @@ defmodule TrivoltexWeb.DashboardLive do
               <% else %>
                 <div class="px-5 py-6 text-sm text-[var(--tv-ink-muted)]">
                   {gettext(
-                    "No energized phase channels detected (all phase RMS voltages are below 5.0 V or unreported)."
+                    "No energized phase channels detected (all phase RMS voltages are below %{cutoff} V or unreported).",
+                    cutoff: Telemetry.format_number(@settings.inactive_phase_voltage_v, 1)
                   )}
                 </div>
               <% end %>
@@ -1546,7 +1998,9 @@ defmodule TrivoltexWeb.DashboardLive do
                   <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--tv-ink-muted)]">
                     <div class="flex flex-wrap items-center gap-2">
                       <span class="font-medium text-[var(--tv-ink-secondary)]">
-                        {gettext("Inactive channels (< 5.0 V):")}
+                        {gettext("Inactive channels (< %{cutoff} V):",
+                          cutoff: Telemetry.format_number(@settings.inactive_phase_voltage_v, 1)
+                        )}
                       </span>
                       <span
                         :for={phase <- @phase_matrix.inactive_phases}
@@ -1834,10 +2288,46 @@ defmodule TrivoltexWeb.DashboardLive do
     """
   end
 
+  defp secondary_chart_title("current"), do: gettext("RMS Current Trend")
+  defp secondary_chart_title("pf"), do: gettext("Power Factor Trend")
+  defp secondary_chart_title(_), do: gettext("RMS Voltage Trend")
+
+  defp secondary_chart_unit("current"), do: "A RMS"
+  defp secondary_chart_unit("pf"), do: "|PF|"
+  defp secondary_chart_unit(_), do: "V RMS"
+
+  defp has_phase_energy?(%Reading{epa: epa, epb: epb, epc: epc}, period_rollups) do
+    period_rollups.today.has_phase_energy? or
+      not is_nil(epa) or not is_nil(epb) or not is_nil(epc)
+  end
+
+  defp has_phase_energy?(_, period_rollups), do: period_rollups.today.has_phase_energy?
+
+  defp total_phase_today_kwh(period_rollups) do
+    cond do
+      is_number(period_rollups.today.consumed_kwh) ->
+        period_rollups.today.consumed_kwh
+
+      period_rollups.today.has_phase_energy? ->
+        period_rollups.today.phases
+        |> Map.values()
+        |> Enum.filter(&is_number/1)
+        |> Enum.sum()
+        |> Float.round(4)
+
+      true ->
+        nil
+    end
+  end
+
   defp chart_i18n do
     %{
       ariaPower: gettext("Active power time series chart"),
       ariaVoltage: gettext("RMS voltage time series chart"),
+      ariaCurrent: gettext("RMS current time series chart"),
+      ariaPf: gettext("Power factor time series chart"),
+      exportTag: gettext("Export"),
+      importTag: gettext("Import"),
       sampleOne: gettext("1 sample"),
       sampleOther: gettext("%{count} samples", count: "__COUNT__"),
       emptyNoSamples: gettext("No samples in this time window — waiting for live telemetry"),
@@ -1854,7 +2344,15 @@ defmodule TrivoltexWeb.DashboardLive do
         pc: gettext("Phase C"),
         uarms: gettext("Ua (L1)"),
         ubrms: gettext("Ub (L2)"),
-        ucrms: gettext("Uc (L3)")
+        ucrms: gettext("Uc (L3)"),
+        itrms: gettext("Total It"),
+        iarms: gettext("Ia (L1)"),
+        ibrms: gettext("Ib (L2)"),
+        icrms: gettext("Ic (L3)"),
+        pft: gettext("System PF"),
+        pfa: gettext("PFa (L1)"),
+        pfb: gettext("PFb (L2)"),
+        pfc: gettext("PFc (L3)")
       }
     }
   end

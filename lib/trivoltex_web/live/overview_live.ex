@@ -5,6 +5,7 @@ defmodule TrivoltexWeb.OverviewLive do
 
   alias Trivoltex.Energy
   alias Trivoltex.Energy.Reading
+  alias Trivoltex.Energy.Settings
   alias Trivoltex.Energy.Telemetry
   alias Trivoltex.Energy.TimeRange
 
@@ -13,13 +14,19 @@ defmodule TrivoltexWeb.OverviewLive do
 
   @impl true
   def mount(_params, _session, socket) do
+    if connected?(socket) do
+      Energy.subscribe_settings()
+    end
+
     default_tz = TimeRange.default_timezone()
     initial_range = TimeRange.build_preset(@default_preset, default_tz, DateTime.utc_now(), true)
     fleet_total_count = Energy.count_devices("")
+    settings = Energy.get_settings()
 
     socket =
       socket
       |> assign(:page_title, gettext("Daily Overview"))
+      |> assign(:settings, settings)
       |> assign(:timezone, default_tz)
       |> assign(:time_range, initial_range)
       |> assign(:previous_preset, @default_preset)
@@ -187,6 +194,10 @@ defmodule TrivoltexWeb.OverviewLive do
     else
       {:noreply, socket}
     end
+  end
+
+  def handle_info({:settings_updated, %Settings{} = updated}, socket) do
+    {:noreply, assign(socket, :settings, updated)}
   end
 
   def handle_info(:flush_live_refresh, socket) do
@@ -393,97 +404,99 @@ defmodule TrivoltexWeb.OverviewLive do
     <Layouts.app flash={@flash} active_nav={:overview} wide={true}>
       <div class="space-y-5">
         <%!-- Sticky Unified Time Range & Live Status Control Bar --%>
-        <section
-          id="overview-control-bar"
-          aria-label={gettext("Time range navigation and overview status")}
-          class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--tv-border)] bg-[var(--tv-surface)] px-4 py-3 md:sticky md:top-16 md:z-30"
-        >
-          <div class="flex min-w-0 flex-wrap items-center gap-2.5 sm:gap-3">
-            <.time_range_bar
-              id="overview-time-range"
-              time_range={@time_range}
-              presets={@presets}
-              picker_open={@range_picker_open}
-              range_form={@range_form}
-              range_error={@range_error}
-            />
-
-            <%!-- Active Meter Count & Timezone Context --%>
-            <div class="hidden items-center gap-2 text-xs text-[var(--tv-ink-muted)] xl:flex">
-              <span
-                id="overview-active-meters-count"
-                class="tv-tabular font-medium text-[var(--tv-ink-secondary)]"
-              >
-                {ngettext(
-                  "%{count} active meter",
-                  "%{count} active meters",
-                  length(@devices),
-                  count: length(@devices)
-                )}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span id="overview-timezone-label" class="tv-mono text-[11px]">
-                {@timezone}
-              </span>
-            </div>
-          </div>
-
-          <%!-- Right Side: Live / Pinned Status & Last Reading Timestamp --%>
-          <div
-            id="overview-live-status"
-            class="flex flex-wrap items-center gap-2.5 text-xs sm:border-l sm:border-[var(--tv-border)] sm:pl-3"
+        <div class="md:sticky md:top-14 md:z-30 -mx-2 bg-[var(--tv-canvas)] px-2 md:-mt-2.5 md:pt-2.5 pb-1">
+          <section
+            id="overview-control-bar"
+            aria-label={gettext("Time range navigation and overview status")}
+            class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--tv-border)] bg-[var(--tv-surface)] px-4 py-3"
           >
-            <%= if @is_live? do %>
-              <span
-                id="overview-live-badge"
-                class={[
-                  "inline-flex items-center gap-1.5 rounded border px-2 py-1 text-[11px] font-semibold tracking-wide",
-                  if(@last_reading_at,
-                    do: "border-[var(--tv-ok-border)] bg-[var(--tv-ok-soft)] text-[var(--tv-ok)]",
-                    else:
-                      "border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] text-[var(--tv-ink-muted)]"
-                  )
-                ]}
-              >
-                <span class={[
-                  "size-1.5 rounded-full",
-                  if(@last_reading_at,
-                    do: "tv-live-dot bg-[var(--tv-ok)]",
-                    else: "bg-[var(--tv-ink-muted)]"
-                  )
-                ]} />
-                <span>{if(@last_reading_at, do: gettext("LIVE"), else: gettext("STANDBY"))}</span>
-              </span>
+            <div class="flex min-w-0 flex-wrap items-center gap-2.5 sm:gap-3">
+              <.time_range_bar
+                id="overview-time-range"
+                time_range={@time_range}
+                presets={@presets}
+                picker_open={@range_picker_open}
+                range_form={@range_form}
+                range_error={@range_error}
+              />
 
-              <%= if @last_reading_at do %>
-                <time
-                  id="overview-last-reading"
-                  phx-hook="LocalTime"
-                  data-unix-ms={DateTime.to_unix(@last_reading_at, :millisecond)}
-                  datetime={DateTime.to_iso8601(@last_reading_at)}
-                  class="tv-mono text-[var(--tv-ink-secondary)]"
+              <%!-- Active Meter Count & Timezone Context --%>
+              <div class="hidden items-center gap-2 text-xs text-[var(--tv-ink-muted)] xl:flex">
+                <span
+                  id="overview-active-meters-count"
+                  class="tv-tabular font-medium text-[var(--tv-ink-secondary)]"
                 >
-                  {Telemetry.format_timestamp(@last_reading_at)}
-                </time>
+                  {ngettext(
+                    "%{count} active meter",
+                    "%{count} active meters",
+                    length(@devices),
+                    count: length(@devices)
+                  )}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span id="overview-timezone-label" class="tv-mono text-[11px]">
+                  {@timezone}
+                </span>
+              </div>
+            </div>
+
+            <%!-- Right Side: Live / Pinned Status & Last Reading Timestamp --%>
+            <div
+              id="overview-live-status"
+              class="flex flex-wrap items-center gap-2.5 text-xs sm:border-l sm:border-[var(--tv-border)] sm:pl-3"
+            >
+              <%= if @is_live? do %>
+                <span
+                  id="overview-live-badge"
+                  class={[
+                    "inline-flex items-center gap-1.5 rounded border px-2 py-1 text-[11px] font-semibold tracking-wide",
+                    if(@last_reading_at,
+                      do: "border-[var(--tv-ok-border)] bg-[var(--tv-ok-soft)] text-[var(--tv-ok)]",
+                      else:
+                        "border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] text-[var(--tv-ink-muted)]"
+                    )
+                  ]}
+                >
+                  <span class={[
+                    "size-1.5 rounded-full",
+                    if(@last_reading_at,
+                      do: "tv-live-dot bg-[var(--tv-ok)]",
+                      else: "bg-[var(--tv-ink-muted)]"
+                    )
+                  ]} />
+                  <span>{if(@last_reading_at, do: gettext("LIVE"), else: gettext("STANDBY"))}</span>
+                </span>
+
+                <%= if @last_reading_at do %>
+                  <time
+                    id="overview-last-reading"
+                    phx-hook="LocalTime"
+                    data-unix-ms={DateTime.to_unix(@last_reading_at, :millisecond)}
+                    datetime={DateTime.to_iso8601(@last_reading_at)}
+                    class="tv-mono text-[var(--tv-ink-secondary)]"
+                  >
+                    {Telemetry.format_timestamp(@last_reading_at)}
+                  </time>
+                <% else %>
+                  <span id="overview-last-reading" class="tv-mono text-[var(--tv-ink-muted)]">
+                    {gettext("Awaiting readings")}
+                  </span>
+                <% end %>
               <% else %>
-                <span id="overview-last-reading" class="tv-mono text-[var(--tv-ink-muted)]">
-                  {gettext("Awaiting readings")}
+                <span
+                  id="overview-historical-badge"
+                  class="inline-flex items-center gap-1.5 rounded border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-2 py-1 text-[11px] font-semibold tracking-wide text-[var(--tv-ink-secondary)]"
+                >
+                  <.icon name="hero-calendar-days-micro" class="size-3.5 text-[var(--tv-ink-muted)]" />
+                  <span>{gettext("HISTORICAL")}</span>
+                </span>
+                <span class="tv-mono text-[var(--tv-ink-muted)]">
+                  {gettext("Live updates paused")}
                 </span>
               <% end %>
-            <% else %>
-              <span
-                id="overview-historical-badge"
-                class="inline-flex items-center gap-1.5 rounded border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-2 py-1 text-[11px] font-semibold tracking-wide text-[var(--tv-ink-secondary)]"
-              >
-                <.icon name="hero-calendar-days-micro" class="size-3.5 text-[var(--tv-ink-muted)]" />
-                <span>{gettext("HISTORICAL")}</span>
-              </span>
-              <span class="tv-mono text-[var(--tv-ink-muted)]">
-                {gettext("Live updates paused")}
-              </span>
-            <% end %>
-          </div>
-        </section>
+            </div>
+          </section>
+        </div>
 
         <%= cond do %>
           <% @fleet_total_count == 0 -> %>
@@ -531,6 +544,22 @@ defmodule TrivoltexWeb.OverviewLive do
                         kWh
                       </span>
                     </div>
+                    <p
+                      :if={is_number(dev.summary.exported_kwh)}
+                      id={"summary-card-export-cost-#{dev.id}"}
+                      class="tv-mono mt-1.5 text-xs text-[var(--tv-ink-secondary)]"
+                    >
+                      {gettext("Est. %{amount}",
+                        amount:
+                          Settings.format_currency(
+                            Settings.estimate_cost(
+                              dev.summary.exported_kwh,
+                              Settings.effective_export_rate(@settings)
+                            ),
+                            @settings
+                          )
+                      )}
+                    </p>
 
                     <div class="mt-3 flex items-center justify-between border-t border-[var(--tv-border)] pt-2.5 text-[11px] text-[var(--tv-ink-muted)]">
                       <span class="tv-mono">Δ ept_g</span>
@@ -569,6 +598,22 @@ defmodule TrivoltexWeb.OverviewLive do
                         kWh
                       </span>
                     </div>
+                    <p
+                      :if={is_number(dev.summary.imported_kwh)}
+                      id={"summary-card-import-cost-#{dev.id}"}
+                      class="tv-mono mt-1.5 text-xs text-[var(--tv-ink-secondary)]"
+                    >
+                      {gettext("Est. %{amount}",
+                        amount:
+                          Settings.format_currency(
+                            Settings.estimate_cost(
+                              dev.summary.imported_kwh,
+                              @settings.import_rate
+                            ),
+                            @settings
+                          )
+                      )}
+                    </p>
 
                     <div class="mt-3 flex items-center justify-between border-t border-[var(--tv-border)] pt-2.5 text-[11px] text-[var(--tv-ink-muted)]">
                       <span class="tv-mono">Δ ept_c</span>
@@ -608,6 +653,27 @@ defmodule TrivoltexWeb.OverviewLive do
                         kWh
                       </span>
                     </div>
+                    <p
+                      :if={
+                        is_number(dev.summary.exported_kwh) and is_number(dev.summary.imported_kwh)
+                      }
+                      id={"summary-card-net-cost-#{dev.id}"}
+                      class="tv-mono mt-1.5 text-xs text-[var(--tv-ink-secondary)]"
+                    >
+                      <% exp_cost =
+                        Settings.estimate_cost(
+                          dev.summary.exported_kwh,
+                          Settings.effective_export_rate(@settings)
+                        ) %>
+                      <% imp_cost =
+                        Settings.estimate_cost(
+                          dev.summary.imported_kwh,
+                          @settings.import_rate
+                        ) %>
+                      {gettext("Est. %{amount}",
+                        amount: Settings.format_currency(abs(exp_cost - imp_cost), @settings)
+                      )}
+                    </p>
 
                     <div class="mt-3 flex items-center justify-between border-t border-[var(--tv-border)] pt-2.5 text-[11px] text-[var(--tv-ink-muted)]">
                       <span class="tv-mono">Δ ept_g − Δ ept_c</span>
@@ -657,6 +723,22 @@ defmodule TrivoltexWeb.OverviewLive do
                         kWh
                       </span>
                     </div>
+                    <p
+                      :if={is_number(dev.summary.consumed_kwh)}
+                      id={"summary-card-consumed-cost-#{dev.id}"}
+                      class="tv-mono mt-1.5 text-xs text-[var(--tv-ink-secondary)]"
+                    >
+                      {gettext("Est. %{amount}",
+                        amount:
+                          Settings.format_currency(
+                            Settings.estimate_cost(
+                              dev.summary.consumed_kwh,
+                              @settings.import_rate
+                            ),
+                            @settings
+                          )
+                      )}
+                    </p>
 
                     <div class="mt-3 flex items-center justify-between border-t border-[var(--tv-border)] pt-2.5 text-[11px] text-[var(--tv-ink-muted)]">
                       <span class="tv-mono">Δ ept</span>

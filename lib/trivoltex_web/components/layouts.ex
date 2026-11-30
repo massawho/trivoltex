@@ -18,7 +18,7 @@ defmodule TrivoltexWeb.Layouts do
 
   attr :active_nav, :atom,
     default: nil,
-    doc: "active primary navigation section (:dashboard | :overview | :devices)"
+    doc: "active primary navigation section (:dashboard | :overview | :devices | :settings)"
 
   attr :wide, :boolean, default: false, doc: "uses the wide telemetry canvas container when true"
 
@@ -112,7 +112,24 @@ defmodule TrivoltexWeb.Layouts do
             </nav>
           </div>
 
-          <div class="flex shrink-0 items-center gap-1 sm:gap-3">
+          <div class="flex shrink-0 items-center gap-1 sm:gap-2.5">
+            <.link
+              id="nav-settings-link"
+              navigate={~p"/settings"}
+              aria-label={gettext("Settings")}
+              title={gettext("Settings")}
+              class={[
+                "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors duration-150",
+                if(@active_nav == :settings,
+                  do: "border-white/30 bg-white/15 text-white",
+                  else:
+                    "border-[var(--tv-rail-border)] bg-[#0b111b] text-[var(--tv-rail-muted)] hover:bg-[var(--tv-rail-hover)] hover:text-white"
+                )
+              ]}
+            >
+              <.icon name="hero-cog-6-tooth-micro" class="size-4" />
+              <span class="hidden md:inline">{gettext("Settings")}</span>
+            </.link>
             <.locale_switcher locale={@locale} />
             <.theme_toggle />
           </div>
