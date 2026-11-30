@@ -202,19 +202,22 @@ Surfaces are flat by default and establish structure through `1px` hairline bord
 ## Components
 
 ### Navigation Rail
-Committed dark-slate `56px` sticky bar carrying the geometric three-phase Trivoltex brand emblem, `Telemetry` and `Devices` links, and a 3-way `System / Light / Dark` theme segmented toggle. Below `640px`, navigation link icons hide to preserve generous clearance at `390px`.
+Committed dark-slate `56px` sticky bar carrying the dual-sine-wave Trivoltex brand emblem, `Telemetry` and `Devices` links, and a 3-way `System / Light / Dark` theme segmented toggle. Below `640px`, navigation link icons hide to preserve generous clearance at `390px`.
 
 ### Searchable Device Switcher
-Trigger button showing active meter pulse dot, name, `ref` chip, and `/` keyboard shortcut hint. Clicking or pressing `/` or `Cmd/Ctrl+K` opens a centered top-layer dialog (`max-w-[480px]`, backdrop dim) backed by server-side `ilike` search and a bounded 50-item LiveView stream with `Load more` pagination.
+Trigger button showing active meter pulse dot (green when live, amber when paused), name, `ref` chip, and `/` keyboard shortcut hint. Clicking or pressing `/` or `Cmd/Ctrl+K` opens a centered top-layer dialog (`max-w-[480px]`, backdrop dim) backed by server-side `ilike` search and a bounded 50-item LiveView stream with `Load more` pagination.
+
+### Interactive Stream Control (`LIVE` / `PAUSED`)
+Clickable pill in the sticky telemetry control bar next to the browser-local last-reading timestamp (`LocalTime` hook). Clicking pauses real-time UI updates to inspect transient dips or phase imbalances, displays an amber `PAUSED` state with a `+N` buffered tick counter while backend ingestion continues, and reloads the latest telemetry immediately on resume.
 
 ### Synchronized Canvas Telemetry Charts
-Zero-dependency HiDPI HTML5 Canvas charts wired via `phx-hook="TelemetryChart"` + `phx-update="ignore"`. Support live incremental appends (`telemetry:append`), full device/window swaps (`telemetry:series`), interactive series legend toggles (reset on device switch), hover/touch crosshair tooltips, automatic inactive-phase suppression (`< 5.0 V`), and instant theme redraw via `MutationObserver`.
+Zero-dependency HiDPI HTML5 Canvas charts wired via `phx-hook="TelemetryChart"` + `phx-update="ignore"`. Support live incremental appends (`telemetry:append`), full device/window swaps (`telemetry:series`), consistent inactive-phase suppression (`< 5.0 V` or `nil`) across all timeframes, time-proportional X-axis with dropout gap breaking, local timezone axis & tooltip formatting, inline latest values inside interactive legend pills, nominal voltage compliance bounds (`116/133 V` for ~127 V; `202/231 V` for ~220 V), synchronized cross-chart crosshair hover tooltips, and instant theme redraw via `MutationObserver`.
 
 ### Per-Phase Balance Matrix
-Adaptive three-phase table displaying active channels (`u*rms >= 5.0 V`) alongside an integrated proportional Load Share bar. Columns for Reactive, Apparent, and Power Factor appear only when present on active channels; inactive phases (`nil` or `< 5.0 V`) collapse into a quiet bottom strip with an on-demand `Inspect raw` toggle.
+Adaptive three-phase table displaying active channels (`u*rms >= 5.0 V`) alongside an integrated proportional Load Share bar and a subtle system `Total` footer row (`itrms`, `pt`, `qt`, `st`, `pft`, `100%`). Columns for Reactive (with explicit `+`/`-` sign), Apparent, and Power Factor appear only when present on active channels; inactive phases (`nil` or `< 5.0 V`) collapse into a quiet bottom strip with an on-demand `Inspect raw` toggle.
 
-### Engineering Registers Disclosure
-Collapsed-by-default hairline panel listing populated secondary diagnostic groups (`Phase Angles`, `Line-to-Line Angles`, `Per-Phase Cumulative Energy`). Any group whose registers are all `nil` is omitted automatically; when all groups are empty, the entire section is hidden.
+### Engineering Diagnostics Slide-Over Drawer
+Triggered from the `Diagnostics` button (with active group-count badge) in the sticky control bar; hidden automatically when all diagnostic registers are `nil`. Opens a right-hand slide-over drawer (`max-w-[440px]`, dimmed backdrop, `X` and `Escape` close controls) rendering compact tabular label-value rows for populated groups (`Phase Angles`, `Line-to-Line Angles`, `Per-Phase Active Energy`, `Reactive Energy`).
 
 ## Do's and Don'ts
 
