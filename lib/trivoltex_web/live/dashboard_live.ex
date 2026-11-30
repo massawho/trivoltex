@@ -18,7 +18,7 @@ defmodule TrivoltexWeb.DashboardLive do
 
     socket =
       socket
-      |> assign(:page_title, "Telemetry")
+      |> assign(:page_title, gettext("Telemetry"))
       |> assign(:selected_device, nil)
       |> assign(:window, "1h")
       |> assign(:windows, Telemetry.windows())
@@ -323,8 +323,8 @@ defmodule TrivoltexWeb.DashboardLive do
     ~p"/?#{[device_id: device_id, window: window]}"
   end
 
-  defp page_title_for(nil), do: "Telemetry"
-  defp page_title_for(device), do: "#{device.name} · Telemetry"
+  defp page_title_for(nil), do: gettext("Telemetry")
+  defp page_title_for(device), do: gettext("%{device_name} · Telemetry", device_name: device.name)
 
   @impl true
   def render(assigns) do
@@ -334,7 +334,7 @@ defmodule TrivoltexWeb.DashboardLive do
         <%!-- Sticky Telemetry Control Bar --%>
         <section
           id="telemetry-control-bar"
-          aria-label="Meter selection and time range"
+          aria-label={gettext("Meter selection and time range")}
           class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--tv-border)] bg-[var(--tv-surface)] px-4 py-3 md:sticky md:top-16 md:z-30"
         >
           <div class="flex min-w-0 flex-wrap items-center gap-3">
@@ -370,7 +370,7 @@ defmodule TrivoltexWeb.DashboardLive do
                   </span>
                 <% else %>
                   <span class="text-sm font-medium text-[var(--tv-ink-secondary)]">
-                    No meter selected
+                    {gettext("No meter selected")}
                   </span>
                 <% end %>
                 <span class="tv-mono hidden text-[11px] text-[var(--tv-ink-muted)] md:inline">
@@ -393,7 +393,7 @@ defmodule TrivoltexWeb.DashboardLive do
                 <div
                   id="device-switcher-panel"
                   role="dialog"
-                  aria-label="Switch energy meter"
+                  aria-label={gettext("Switch energy meter")}
                   class="fixed top-20 left-1/2 z-50 w-[min(92vw,480px)] -translate-x-1/2 overflow-hidden rounded-lg border border-[var(--tv-border-strong)] bg-[var(--tv-surface)] shadow-2xl"
                 >
                   <div class="border-b border-[var(--tv-border)] p-3">
@@ -415,14 +415,21 @@ defmodule TrivoltexWeb.DashboardLive do
                           value={@search_form[:q].value}
                           phx-debounce="150"
                           autocomplete="off"
-                          placeholder={"Search #{@fleet_total_count} meters by name or reference..."}
+                          placeholder={
+                            ngettext(
+                              "Search %{count} meter by name or reference...",
+                              "Search %{count} meters by name or reference...",
+                              @fleet_total_count,
+                              count: @fleet_total_count
+                            )
+                          }
                           class="w-full rounded-md border border-[var(--tv-border)] bg-[var(--tv-canvas)] py-2 pr-9 pl-9 text-sm text-[var(--tv-ink)] placeholder:text-[var(--tv-ink-muted)] focus:border-[var(--tv-accent)] focus:outline-none"
                         />
                         <button
                           type="button"
                           phx-click="toggle_device_switcher"
                           phx-value-open="false"
-                          aria-label="Close device switcher"
+                          aria-label={gettext("Close device switcher")}
                           class="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded p-1 text-[var(--tv-ink-muted)] hover:bg-[var(--tv-surface-subtle)] hover:text-[var(--tv-ink)]"
                         >
                           <.icon name="hero-x-mark-micro" class="size-4" />
@@ -440,7 +447,7 @@ defmodule TrivoltexWeb.DashboardLive do
                       id="device-switcher-empty"
                       class="hidden only:block px-4 py-8 text-center text-sm text-[var(--tv-ink-muted)]"
                     >
-                      No meters match "{@device_search}".
+                      {gettext("No meters match \"%{query}\".", query: @device_search)}
                     </div>
                     <button
                       :for={{dom_id, device} <- @streams.switcher_devices}
@@ -478,8 +485,13 @@ defmodule TrivoltexWeb.DashboardLive do
 
                   <div class="flex items-center justify-between border-t border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-4 py-2 text-xs text-[var(--tv-ink-muted)]">
                     <span class="tv-tabular">
-                      Showing {@switcher_shown_count} of {@switcher_total_count}
-                      {if(@switcher_total_count == 1, do: "meter", else: "meters")}
+                      {ngettext(
+                        "Showing %{shown} of %{count} meter",
+                        "Showing %{shown} of %{count} meters",
+                        @switcher_total_count,
+                        shown: @switcher_shown_count,
+                        count: @switcher_total_count
+                      )}
                     </span>
                     <div class="flex items-center gap-3">
                       <button
@@ -489,13 +501,13 @@ defmodule TrivoltexWeb.DashboardLive do
                         phx-click="load_more_devices"
                         class="cursor-pointer font-medium text-[var(--tv-accent)] hover:underline"
                       >
-                        Load more
+                        {gettext("Load more")}
                       </button>
                       <.link
                         navigate={~p"/devices"}
                         class="font-medium text-[var(--tv-ink-secondary)] hover:text-[var(--tv-ink)] hover:underline"
                       >
-                        Manage devices
+                        {gettext("Manage devices")}
                       </.link>
                     </div>
                   </div>
@@ -507,11 +519,16 @@ defmodule TrivoltexWeb.DashboardLive do
             <%= if @selected_device do %>
               <div class="hidden items-center gap-2 text-xs text-[var(--tv-ink-muted)] lg:flex">
                 <span class="tv-tabular">
-                  {@fleet_total_count} {if(@fleet_total_count == 1, do: "meter", else: "meters")}
+                  {ngettext("%{count} meter", "%{count} meters", @fleet_total_count,
+                    count: @fleet_total_count
+                  )}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span id="register-coverage" class="tv-mono">
-                  {@reported_count}/{@total_metric_count} registers
+                  {gettext("%{reported}/%{total} registers",
+                    reported: @reported_count,
+                    total: @total_metric_count
+                  )}
                 </span>
               </div>
             <% end %>
@@ -522,7 +539,7 @@ defmodule TrivoltexWeb.DashboardLive do
             <div
               id="window-selector"
               role="group"
-              aria-label="History window"
+              aria-label={gettext("History window")}
               class="inline-flex items-center rounded-md border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] p-0.5"
             >
               <button
@@ -540,7 +557,7 @@ defmodule TrivoltexWeb.DashboardLive do
                   )
                 ]}
               >
-                {w.label}
+                {translate_window_label(w.key)}
               </button>
             </div>
 
@@ -563,7 +580,7 @@ defmodule TrivoltexWeb.DashboardLive do
               ]}
             >
               <.icon name="hero-adjustments-horizontal-micro" class="size-3.5 shrink-0" />
-              <span>Diagnostics</span>
+              <span>{gettext("Diagnostics")}</span>
               <span
                 id="diagnostics-group-count"
                 class="tv-mono rounded bg-[var(--tv-surface)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--tv-ink-secondary)] border border-[var(--tv-border)]"
@@ -584,8 +601,8 @@ defmodule TrivoltexWeb.DashboardLive do
                 aria-pressed={to_string(@stream_paused?)}
                 title={
                   if(@stream_paused?,
-                    do: "Stream paused — click to resume live telemetry",
-                    else: "Live stream active — click to pause updates"
+                    do: gettext("Stream paused — click to resume live telemetry"),
+                    else: gettext("Live stream active — click to pause updates")
                   )
                 }
                 class={[
@@ -604,7 +621,7 @@ defmodule TrivoltexWeb.DashboardLive do
               >
                 <%= if @stream_paused? do %>
                   <.icon name="hero-pause-micro" class="size-3 shrink-0" />
-                  <span>PAUSED</span>
+                  <span>{gettext("PAUSED")}</span>
                   <span
                     :if={@buffered_readings_count > 0}
                     id="paused-buffer-count"
@@ -620,7 +637,7 @@ defmodule TrivoltexWeb.DashboardLive do
                       else: "bg-[var(--tv-ink-muted)]"
                     )
                   ]} />
-                  <span>{if(@latest_reading, do: "LIVE", else: "STANDBY")}</span>
+                  <span>{if(@latest_reading, do: gettext("LIVE"), else: gettext("STANDBY"))}</span>
                 <% end %>
               </button>
 
@@ -636,7 +653,7 @@ defmodule TrivoltexWeb.DashboardLive do
                 </time>
               <% else %>
                 <span id="last-reading-timestamp" class="tv-mono text-[var(--tv-ink-secondary)]">
-                  No readings yet
+                  {gettext("No readings yet")}
                 </span>
               <% end %>
             </div>
@@ -652,14 +669,14 @@ defmodule TrivoltexWeb.DashboardLive do
             <%!-- Primary Operational Ledger Band --%>
             <section
               id="primary-telemetry-ledger"
-              aria-label="Primary electrical telemetry"
+              aria-label={gettext("Primary electrical telemetry")}
               class="grid grid-cols-1 divide-y divide-[var(--tv-border)] overflow-hidden rounded-lg border border-[var(--tv-border)] bg-[var(--tv-surface)] lg:grid-cols-12 lg:divide-x lg:divide-y-0"
             >
               <%!-- Net Active Power (pt) --%>
               <div id="net-power-panel" class="flex flex-col justify-between p-5 lg:col-span-5">
                 <div class="flex items-center justify-between gap-3">
                   <h1 class="flex items-baseline gap-1.5 text-sm font-semibold text-[var(--tv-ink)]">
-                    <span>Net Active Power</span>
+                    <span>{gettext("Net Active Power")}</span>
                     <span class="tv-mono text-[10px] font-normal text-[var(--tv-ink-muted)]">pt</span>
                   </h1>
                   <.power_direction_badge direction={@power_direction} />
@@ -690,7 +707,7 @@ defmodule TrivoltexWeb.DashboardLive do
                   <%= if not is_nil(@latest_reading.qt) do %>
                     <% {qt_val, qt_unit} = Telemetry.format_reactive_power(@latest_reading.qt) %>
                     <div id="metric-qt" class="flex items-baseline gap-1.5">
-                      <span class="text-[var(--tv-ink-muted)]">Reactive</span>
+                      <span class="text-[var(--tv-ink-muted)]">{gettext("Reactive")}</span>
                       <span class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">qt</span>
                       <span class="tv-mono font-semibold text-[var(--tv-ink)]">
                         {qt_val} {qt_unit}
@@ -701,7 +718,7 @@ defmodule TrivoltexWeb.DashboardLive do
                   <%= if not is_nil(@latest_reading.st) do %>
                     <% {st_val, st_unit} = Telemetry.format_apparent_power(@latest_reading.st) %>
                     <div id="metric-st" class="flex items-baseline gap-1.5">
-                      <span class="text-[var(--tv-ink-muted)]">Apparent</span>
+                      <span class="text-[var(--tv-ink-muted)]">{gettext("Apparent")}</span>
                       <span class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">st</span>
                       <span class="tv-mono font-semibold text-[var(--tv-ink)]">
                         {st_val} {st_unit}
@@ -711,7 +728,7 @@ defmodule TrivoltexWeb.DashboardLive do
 
                   <%= if is_nil(@latest_reading.qt) and is_nil(@latest_reading.st) do %>
                     <span class="text-[var(--tv-ink-muted)]">
-                      Active power register only
+                      {gettext("Active power register only")}
                     </span>
                   <% end %>
                 </div>
@@ -720,7 +737,9 @@ defmodule TrivoltexWeb.DashboardLive do
               <%!-- Energy Totals (Bidirectional ept_c/ept_g or fallback ept) --%>
               <div id="energy-totals-panel" class="flex flex-col justify-between p-5 lg:col-span-4">
                 <div class="flex items-center justify-between gap-2">
-                  <h2 class="text-sm font-semibold text-[var(--tv-ink)]">Energy Totals</h2>
+                  <h2 class="text-sm font-semibold text-[var(--tv-ink)]">
+                    {gettext("Energy Totals")}
+                  </h2>
                   <span class="tv-mono text-xs text-[var(--tv-ink-muted)]">
                     <%= case @energy_summary.mode do %>
                       <% :bidirectional -> %>
@@ -749,7 +768,7 @@ defmodule TrivoltexWeb.DashboardLive do
                             name="hero-arrow-down-left-micro"
                             class="size-3.5 text-[var(--tv-import)]"
                           />
-                          <span>Consumed</span>
+                          <span>{gettext("Consumed")}</span>
                         </div>
                         <div class="mt-1 flex items-baseline gap-1">
                           <span class="tv-mono text-2xl font-semibold tracking-[-0.02em] text-[var(--tv-ink)]">
@@ -765,7 +784,7 @@ defmodule TrivoltexWeb.DashboardLive do
                             name="hero-arrow-up-right-micro"
                             class="size-3.5 text-[var(--tv-export)]"
                           />
-                          <span>Generated</span>
+                          <span>{gettext("Generated")}</span>
                         </div>
                         <div class="mt-1 flex items-baseline gap-1">
                           <span class="tv-mono text-2xl font-semibold tracking-[-0.02em] text-[var(--tv-export)]">
@@ -783,16 +802,24 @@ defmodule TrivoltexWeb.DashboardLive do
                       <div class="flex items-baseline gap-1.5">
                         <%= case net_direction do %>
                           <% :export -> %>
-                            <span class="font-semibold text-[var(--tv-export)]">Net Export</span>
+                            <span class="font-semibold text-[var(--tv-export)]">
+                              {gettext("Net Export")}
+                            </span>
                           <% :import -> %>
-                            <span class="font-semibold text-[var(--tv-import)]">Net Import</span>
+                            <span class="font-semibold text-[var(--tv-import)]">
+                              {gettext("Net Import")}
+                            </span>
                           <% :balanced -> %>
-                            <span class="font-medium text-[var(--tv-ink-secondary)]">Net Balanced</span>
+                            <span class="font-medium text-[var(--tv-ink-secondary)]">
+                              {gettext("Net Balanced")}
+                            </span>
                           <% :unavailable -> %>
-                            <span class="text-[var(--tv-ink-muted)]">Net Energy Balance</span>
+                            <span class="text-[var(--tv-ink-muted)]">
+                              {gettext("Net Energy Balance")}
+                            </span>
                         <% end %>
                         <span :if={net_basis} class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">
-                          ({net_basis})
+                          ({translate_net_basis(net_basis)})
                         </span>
                       </div>
                       <span class={[
@@ -811,7 +838,9 @@ defmodule TrivoltexWeb.DashboardLive do
                     </div>
                   <% %{mode: :total, total: total} -> %>
                     <div id="metric-ept-total" class="mt-4">
-                      <div class="text-xs text-[var(--tv-ink-muted)]">Cumulative Active Energy</div>
+                      <div class="text-xs text-[var(--tv-ink-muted)]">
+                        {gettext("Cumulative Active Energy")}
+                      </div>
                       <div class="mt-1 flex items-baseline gap-1.5">
                         <span class="tv-mono text-3xl font-semibold tracking-[-0.03em] text-[var(--tv-ink)]">
                           {Telemetry.format_number(total, 2)}
@@ -821,22 +850,24 @@ defmodule TrivoltexWeb.DashboardLive do
                     </div>
 
                     <div class="mt-5 flex items-center justify-between border-t border-[var(--tv-border)] pt-3 text-xs">
-                      <span class="text-[var(--tv-ink-muted)]">Metering Mode</span>
-                      <span class="font-medium text-[var(--tv-ink-secondary)]">Totalizer</span>
+                      <span class="text-[var(--tv-ink-muted)]">{gettext("Metering Mode")}</span>
+                      <span class="font-medium text-[var(--tv-ink-secondary)]">
+                        {gettext("Totalizer")}
+                      </span>
                     </div>
                   <% _ -> %>
                     <div class="mt-4 text-sm text-[var(--tv-ink-muted)]">
-                      Energy accumulation registers not reported by this device.
+                      {gettext("Energy accumulation registers not reported by this device.")}
                     </div>
                     <div class="mt-5 border-t border-[var(--tv-border)] pt-3 text-xs text-[var(--tv-ink-muted)]">
-                      Awaiting ept_c, ept_g, or ept
+                      {gettext("Awaiting ept_c, ept_g, or ept")}
                     </div>
                 <% end %>
               </div>
 
               <%!-- Grid Health: System Power Factor, Grid Frequency, Optional Temp & Total Current --%>
               <div id="grid-health-panel" class="flex flex-col p-5 lg:col-span-3">
-                <h2 class="text-sm font-semibold text-[var(--tv-ink)]">Grid Health</h2>
+                <h2 class="text-sm font-semibold text-[var(--tv-ink)]">{gettext("Grid Health")}</h2>
 
                 <dl class="mt-3 divide-y divide-[var(--tv-border)] text-sm">
                   <%!-- System Power Factor (pft, flagging < 0.92) --%>
@@ -849,7 +880,7 @@ defmodule TrivoltexWeb.DashboardLive do
                     ]}
                   >
                     <dt class="flex items-center gap-1.5 text-xs text-[var(--tv-ink-secondary)]">
-                      <span>Power Factor</span>
+                      <span>{gettext("Power Factor")}</span>
                       <span class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">pft</span>
                     </dt>
                     <dd class="flex items-center gap-2">
@@ -877,7 +908,7 @@ defmodule TrivoltexWeb.DashboardLive do
                   <%!-- Grid Frequency (freq) --%>
                   <div id="metric-freq" class="flex items-center justify-between gap-2 py-2.5">
                     <dt class="flex items-center gap-1.5 text-xs text-[var(--tv-ink-secondary)]">
-                      <span>Frequency</span>
+                      <span>{gettext("Frequency")}</span>
                       <span class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">freq</span>
                     </dt>
                     <dd class="tv-mono font-semibold text-[var(--tv-ink)]">
@@ -895,7 +926,7 @@ defmodule TrivoltexWeb.DashboardLive do
                     class="flex items-center justify-between gap-2 py-2.5"
                   >
                     <dt class="flex items-center gap-1.5 text-xs text-[var(--tv-ink-secondary)]">
-                      <span>Internal Temp</span>
+                      <span>{gettext("Internal Temp")}</span>
                       <span class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">tpsd</span>
                     </dt>
                     <dd class="tv-mono font-semibold text-[var(--tv-ink)]">
@@ -910,7 +941,7 @@ defmodule TrivoltexWeb.DashboardLive do
                     class="flex items-center justify-between gap-2 py-2.5"
                   >
                     <dt class="flex items-center gap-1.5 text-xs text-[var(--tv-ink-secondary)]">
-                      <span>Total Current</span>
+                      <span>{gettext("Total Current")}</span>
                       <span class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">itrms</span>
                     </dt>
                     <dd class="tv-mono font-semibold text-[var(--tv-ink)]">
@@ -924,12 +955,14 @@ defmodule TrivoltexWeb.DashboardLive do
             <%!-- Synchronized Real-Time Time-Series Charts --%>
             <section
               id="telemetry-charts-section"
-              aria-label="Historical telemetry trends"
+              aria-label={gettext("Historical telemetry trends")}
               class="grid grid-cols-1 gap-5 lg:grid-cols-2"
             >
               <div class="rounded-lg border border-[var(--tv-border)] bg-[var(--tv-surface)] p-4 sm:p-5">
                 <div class="mb-3 flex items-center justify-between gap-2">
-                  <h2 class="text-sm font-semibold text-[var(--tv-ink)]">Active Power Trend</h2>
+                  <h2 class="text-sm font-semibold text-[var(--tv-ink)]">
+                    {gettext("Active Power Trend")}
+                  </h2>
                   <span class="tv-mono text-xs text-[var(--tv-ink-muted)]">W / kW</span>
                 </div>
                 <div
@@ -940,12 +973,15 @@ defmodule TrivoltexWeb.DashboardLive do
                   data-device-id={@selected_device.id}
                   data-window-seconds={Telemetry.window_seconds(@window)}
                   data-initial-points={Jason.encode!(@chart_points)}
+                  data-i18n={Jason.encode!(chart_i18n())}
                 />
               </div>
 
               <div class="rounded-lg border border-[var(--tv-border)] bg-[var(--tv-surface)] p-4 sm:p-5">
                 <div class="mb-3 flex items-center justify-between gap-2">
-                  <h2 class="text-sm font-semibold text-[var(--tv-ink)]">RMS Voltage Trend</h2>
+                  <h2 class="text-sm font-semibold text-[var(--tv-ink)]">
+                    {gettext("RMS Voltage Trend")}
+                  </h2>
                   <span class="tv-mono text-xs text-[var(--tv-ink-muted)]">V RMS</span>
                 </div>
                 <div
@@ -956,6 +992,7 @@ defmodule TrivoltexWeb.DashboardLive do
                   data-device-id={@selected_device.id}
                   data-window-seconds={Telemetry.window_seconds(@window)}
                   data-initial-points={Jason.encode!(@chart_points)}
+                  data-i18n={Jason.encode!(chart_i18n())}
                 />
               </div>
             </section>
@@ -963,21 +1000,25 @@ defmodule TrivoltexWeb.DashboardLive do
             <%!-- Per-Phase Balance Matrix --%>
             <section
               id="phase-balance-section"
-              aria-label="Per-phase electrical balance"
+              aria-label={gettext("Per-phase electrical balance")}
               class="overflow-hidden rounded-lg border border-[var(--tv-border)] bg-[var(--tv-surface)]"
             >
               <div class="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--tv-border)] px-5 py-3.5">
                 <div class="flex items-center gap-3">
-                  <h2 class="text-sm font-semibold text-[var(--tv-ink)]">Per-Phase Balance</h2>
+                  <h2 class="text-sm font-semibold text-[var(--tv-ink)]">
+                    {gettext("Per-Phase Balance")}
+                  </h2>
                   <span class="tv-mono rounded border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--tv-ink-secondary)]">
-                    {length(@phase_matrix.active_phases)} active
+                    {gettext("%{count} active", count: length(@phase_matrix.active_phases))}
                   </span>
                 </div>
 
                 <%!-- Proportional Load Distribution Bar across active phases --%>
                 <%= if Enum.any?(@phase_matrix.active_phases, &is_number(&1.load_share_pct)) do %>
                   <div class="flex min-w-[220px] flex-1 max-w-md items-center gap-3">
-                    <span class="shrink-0 text-xs text-[var(--tv-ink-muted)]">Load Share</span>
+                    <span class="shrink-0 text-xs text-[var(--tv-ink-muted)]">
+                      {gettext("Load Share")}
+                    </span>
                     <div
                       id="phase-load-bar"
                       class="flex h-2.5 flex-1 overflow-hidden rounded-full bg-[var(--tv-surface-subtle)]"
@@ -986,7 +1027,7 @@ defmodule TrivoltexWeb.DashboardLive do
                         :for={phase <- @phase_matrix.active_phases}
                         :if={is_number(phase.load_share_pct) and phase.load_share_pct > 0}
                         style={"width: #{Float.round(phase.load_share_pct, 1)}%; background-color: #{phase_css_var(phase.key)}"}
-                        title={"#{phase.label}: #{Telemetry.format_number(phase.load_share_pct, 1)}%"}
+                        title={"#{translate_phase_label(phase.key)}: #{Telemetry.format_number(phase.load_share_pct, 1)}%"}
                         class="h-full transition-all duration-200"
                       />
                     </div>
@@ -999,29 +1040,29 @@ defmodule TrivoltexWeb.DashboardLive do
                   <table class="min-w-full divide-y divide-[var(--tv-border)] text-left text-xs sm:text-sm">
                     <thead class="bg-[var(--tv-surface-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--tv-ink-muted)] sm:text-[11px]">
                       <tr>
-                        <th class="px-3 py-2.5 sm:px-5">Phase</th>
-                        <th class="px-2.5 py-2.5 text-right sm:px-4">Voltage</th>
-                        <th class="px-2.5 py-2.5 text-right sm:px-4">Current</th>
-                        <th class="px-2.5 py-2.5 text-right sm:px-4">Active Power</th>
+                        <th class="px-3 py-2.5 sm:px-5">{gettext("Phase")}</th>
+                        <th class="px-2.5 py-2.5 text-right sm:px-4">{gettext("Voltage")}</th>
+                        <th class="px-2.5 py-2.5 text-right sm:px-4">{gettext("Current")}</th>
+                        <th class="px-2.5 py-2.5 text-right sm:px-4">{gettext("Active Power")}</th>
                         <th
                           :if={@phase_matrix.has_reactive_power?}
                           class="px-2.5 py-2.5 text-right sm:px-4"
                         >
-                          Reactive
+                          {gettext("Reactive")}
                         </th>
                         <th
                           :if={@phase_matrix.has_apparent_power?}
                           class="px-2.5 py-2.5 text-right sm:px-4"
                         >
-                          Apparent
+                          {gettext("Apparent")}
                         </th>
                         <th
                           :if={@phase_matrix.has_power_factor?}
                           class="px-2.5 py-2.5 text-right sm:px-4"
                         >
-                          PF
+                          {gettext("PF")}
                         </th>
-                        <th class="px-3 py-2.5 text-right sm:px-5">Share</th>
+                        <th class="px-3 py-2.5 text-right sm:px-5">{gettext("Share")}</th>
                       </tr>
                     </thead>
                     <tbody class="divide-y divide-[var(--tv-border)]">
@@ -1036,7 +1077,9 @@ defmodule TrivoltexWeb.DashboardLive do
                               class="size-2 shrink-0 rounded-full sm:size-2.5"
                               style={"background-color: #{phase_css_var(phase.key)}"}
                             />
-                            <span class="font-semibold text-[var(--tv-ink)]">{phase.label}</span>
+                            <span class="font-semibold text-[var(--tv-ink)]">
+                              {translate_phase_label(phase.key)}
+                            </span>
                             <span class="tv-mono hidden text-xs text-[var(--tv-ink-muted)] sm:inline">
                               {phase.short}
                             </span>
@@ -1132,7 +1175,9 @@ defmodule TrivoltexWeb.DashboardLive do
                         <td class="whitespace-nowrap px-3 py-2.5 sm:px-5 sm:py-3">
                           <div class="flex items-center gap-2 sm:gap-2.5">
                             <span class="size-2 shrink-0 rounded-full bg-[var(--tv-ink-muted)]/60 sm:size-2.5" />
-                            <span class="font-semibold text-[var(--tv-ink)]">Total</span>
+                            <span class="font-semibold text-[var(--tv-ink)]">
+                              {gettext("Total")}
+                            </span>
                             <span class="tv-mono hidden text-xs text-[var(--tv-ink-muted)] sm:inline">
                               Σ
                             </span>
@@ -1228,7 +1273,9 @@ defmodule TrivoltexWeb.DashboardLive do
                 </div>
               <% else %>
                 <div class="px-5 py-6 text-sm text-[var(--tv-ink-muted)]">
-                  No energized phase channels detected (all phase RMS voltages are below 5.0 V or unreported).
+                  {gettext(
+                    "No energized phase channels detected (all phase RMS voltages are below 5.0 V or unreported)."
+                  )}
                 </div>
               <% end %>
 
@@ -1241,18 +1288,18 @@ defmodule TrivoltexWeb.DashboardLive do
                   <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--tv-ink-muted)]">
                     <div class="flex flex-wrap items-center gap-2">
                       <span class="font-medium text-[var(--tv-ink-secondary)]">
-                        Inactive channels (&lt; 5.0 V):
+                        {gettext("Inactive channels (< 5.0 V):")}
                       </span>
                       <span
                         :for={phase <- @phase_matrix.inactive_phases}
                         id={"inactive-phase-chip-#{phase.key}"}
                         class="tv-mono inline-flex items-center gap-1 rounded border border-[var(--tv-border)] bg-[var(--tv-surface)] px-2 py-0.5 text-[11px] text-[var(--tv-ink-muted)]"
                       >
-                        <span>{phase.label}</span>
+                        <span>{translate_phase_label(phase.key)}</span>
                         <span>·</span>
                         <span>
                           {if(is_nil(phase.voltage),
-                            do: "No signal",
+                            do: gettext("No signal"),
                             else: "#{Telemetry.format_number(phase.voltage, 1)} V"
                           )}
                         </span>
@@ -1265,7 +1312,10 @@ defmodule TrivoltexWeb.DashboardLive do
                       phx-click="toggle_inactive_phases"
                       class="cursor-pointer font-medium text-[var(--tv-ink-secondary)] hover:text-[var(--tv-ink)] hover:underline"
                     >
-                      {if(@show_inactive_phases, do: "Hide details", else: "Inspect raw")}
+                      {if(@show_inactive_phases,
+                        do: gettext("Hide details"),
+                        else: gettext("Inspect raw")
+                      )}
                     </button>
                   </div>
 
@@ -1279,7 +1329,7 @@ defmodule TrivoltexWeb.DashboardLive do
                       class="rounded border border-[var(--tv-border)] bg-[var(--tv-surface)] px-3 py-2 text-xs text-[var(--tv-ink-muted)]"
                     >
                       <div class="font-medium text-[var(--tv-ink-secondary)]">
-                        {phase.label} ({phase.short})
+                        {translate_phase_label(phase.key)} ({phase.short})
                       </div>
                       <div class="tv-mono mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px]">
                         <span>U: {Telemetry.format_number(phase.voltage, 1)} V</span>
@@ -1303,7 +1353,7 @@ defmodule TrivoltexWeb.DashboardLive do
                 id="diagnostics-drawer"
                 role="dialog"
                 aria-modal="true"
-                aria-label="Engineering diagnostics registers"
+                aria-label={gettext("Engineering diagnostics registers")}
                 phx-window-keydown="close_diagnostics"
                 phx-key="Escape"
                 class="fixed inset-y-0 right-0 z-50 flex w-full max-w-[440px] flex-col border-l border-[var(--tv-border-strong)] bg-[var(--tv-surface)] shadow-2xl"
@@ -1312,10 +1362,15 @@ defmodule TrivoltexWeb.DashboardLive do
                   <div class="min-w-0">
                     <div class="flex items-center gap-2">
                       <h2 class="text-sm font-semibold text-[var(--tv-ink)]">
-                        Engineering Diagnostics
+                        {gettext("Engineering Diagnostics")}
                       </h2>
                       <span class="tv-mono rounded border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--tv-ink-secondary)]">
-                        {@secondary_register_count} registers
+                        {ngettext(
+                          "%{count} register",
+                          "%{count} registers",
+                          @secondary_register_count,
+                          count: @secondary_register_count
+                        )}
                       </span>
                     </div>
                     <p class="mt-0.5 truncate text-xs text-[var(--tv-ink-muted)]">
@@ -1327,7 +1382,7 @@ defmodule TrivoltexWeb.DashboardLive do
                     type="button"
                     id="diagnostics-drawer-close"
                     phx-click="close_diagnostics"
-                    aria-label="Close diagnostics drawer"
+                    aria-label={gettext("Close diagnostics drawer")}
                     class="cursor-pointer rounded-md p-1.5 text-[var(--tv-ink-muted)] transition-colors hover:bg-[var(--tv-surface-subtle)] hover:text-[var(--tv-ink)]"
                   >
                     <.icon name="hero-x-mark-micro" class="size-4" />
@@ -1342,7 +1397,7 @@ defmodule TrivoltexWeb.DashboardLive do
                   >
                     <div class="mb-2.5 flex items-baseline justify-between gap-2">
                       <h3 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--tv-ink-secondary)]">
-                        {group.title}
+                        {translate_group_title(group.id)}
                       </h3>
                       <span class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">
                         {group.populated_count}/{length(group.registers)}
@@ -1356,7 +1411,7 @@ defmodule TrivoltexWeb.DashboardLive do
                         class="flex items-center justify-between gap-3 px-3 py-2 text-xs"
                       >
                         <dt class="flex min-w-0 items-baseline gap-1.5 text-[var(--tv-ink-secondary)]">
-                          <span class="truncate">{reg.label}</span>
+                          <span class="truncate">{translate_register_label(reg.code)}</span>
                           <span class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">
                             {reg.code}
                           </span>
@@ -1379,8 +1434,8 @@ defmodule TrivoltexWeb.DashboardLive do
                 </div>
 
                 <div class="flex items-center justify-between border-t border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-5 py-2.5 text-[11px] text-[var(--tv-ink-muted)]">
-                  <span>Empty register groups hidden automatically</span>
-                  <span class="tv-mono">ESC to close</span>
+                  <span>{gettext("Empty register groups hidden automatically")}</span>
+                  <span class="tv-mono">{gettext("ESC to close")}</span>
                 </div>
               </aside>
             <% end %>
@@ -1399,7 +1454,7 @@ defmodule TrivoltexWeb.DashboardLive do
           class="inline-flex items-center gap-1 rounded border border-[var(--tv-import-border)] bg-[var(--tv-import-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--tv-import)]"
         >
           <.icon name="hero-arrow-down-left-micro" class="size-3.5" />
-          <span>Importing</span>
+          <span>{gettext("Importing")}</span>
         </span>
       <% :exporting -> %>
         <span
@@ -1407,14 +1462,14 @@ defmodule TrivoltexWeb.DashboardLive do
           class="inline-flex items-center gap-1 rounded border border-[var(--tv-export-border)] bg-[var(--tv-export-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--tv-export)]"
         >
           <.icon name="hero-arrow-up-right-micro" class="size-3.5" />
-          <span>Exporting</span>
+          <span>{gettext("Exporting")}</span>
         </span>
       <% :unavailable -> %>
         <span
           id="power-direction-badge"
           class="inline-flex items-center rounded border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--tv-ink-muted)]"
         >
-          No power data
+          {gettext("No power data")}
         </span>
     <% end %>
     """
@@ -1431,14 +1486,16 @@ defmodule TrivoltexWeb.DashboardLive do
           <.icon name="hero-cpu-chip" class="size-5" />
         </div>
         <h1 class="mt-4 text-base font-semibold text-[var(--tv-ink)]">
-          No energy meters registered
+          {gettext("No energy meters registered")}
         </h1>
         <p class="mt-1.5 text-sm text-[var(--tv-ink-secondary)]">
-          Register your first device with its external reference ID to begin streaming real-time three-phase telemetry.
+          {gettext(
+            "Register your first device with its external reference ID to begin streaming real-time three-phase telemetry."
+          )}
         </p>
         <div class="mt-5">
           <.button variant="primary" navigate={~p"/devices/new"}>
-            <.icon name="hero-plus-micro" class="size-4" /> Register Device
+            <.icon name="hero-plus-micro" class="size-4" /> {gettext("Register Device")}
           </.button>
         </div>
       </div>
@@ -1459,17 +1516,20 @@ defmodule TrivoltexWeb.DashboardLive do
           </div>
           <div>
             <h1 class="text-base font-semibold text-[var(--tv-ink)]">
-              Waiting for telemetry from {@device.name}
+              {gettext("Waiting for telemetry from %{device_name}", device_name: @device.name)}
             </h1>
             <p class="text-sm text-[var(--tv-ink-secondary)]">
-              Subscribed to <span class="tv-mono">readings:new</span>. Metrics and trend charts appear automatically on the first reading.
+              {gettext(
+                "Subscribed to %{topic}. Metrics and trend charts appear automatically on the first reading.",
+                topic: "readings:new"
+              )}
             </p>
           </div>
         </div>
 
         <div class="mt-6 rounded-md border border-[var(--tv-border)] bg-[var(--tv-canvas)] p-4">
           <div class="mb-2 flex items-center justify-between text-xs text-[var(--tv-ink-muted)]">
-            <span>Ingestion Endpoint</span>
+            <span>{gettext("Ingestion Endpoint")}</span>
             <span class="tv-mono">POST /api/v1/readings</span>
           </div>
           <pre class="tv-mono overflow-x-auto text-xs leading-relaxed text-[var(--tv-ink-secondary)]"><code>{sample_payload(@device.ref)}</code></pre>
@@ -1478,6 +1538,62 @@ defmodule TrivoltexWeb.DashboardLive do
     </section>
     """
   end
+
+  defp chart_i18n do
+    %{
+      ariaPower: gettext("Active power time series chart"),
+      ariaVoltage: gettext("RMS voltage time series chart"),
+      sampleOne: gettext("1 sample"),
+      sampleOther: gettext("%{count} samples", count: "__COUNT__"),
+      emptyNoSamples: gettext("No samples in this time window — waiting for live telemetry"),
+      emptyNoChannels: gettext("No active channels reported in this time window"),
+      series: %{
+        pt: gettext("Net Pt"),
+        pa: gettext("Phase A"),
+        pb: gettext("Phase B"),
+        pc: gettext("Phase C"),
+        uarms: gettext("Ua (L1)"),
+        ubrms: gettext("Ub (L2)"),
+        ucrms: gettext("Uc (L3)")
+      }
+    }
+  end
+
+  defp translate_window_label("15m"), do: gettext("15m")
+  defp translate_window_label("1h"), do: gettext("1h")
+  defp translate_window_label("6h"), do: gettext("6h")
+  defp translate_window_label("24h"), do: gettext("24h")
+  defp translate_window_label(other), do: other
+
+  defp translate_net_basis("Gen − Con"), do: gettext("Gen − Con")
+  defp translate_net_basis("Con − Gen"), do: gettext("Con − Gen")
+  defp translate_net_basis("Gen = Con"), do: gettext("Gen = Con")
+  defp translate_net_basis(other), do: other
+
+  defp translate_phase_label(:a), do: gettext("Phase A")
+  defp translate_phase_label(:b), do: gettext("Phase B")
+  defp translate_phase_label(:c), do: gettext("Phase C")
+
+  defp translate_group_title("phase-angles"), do: gettext("Phase Angles")
+  defp translate_group_title("line-angles"), do: gettext("Line-to-Line Angles")
+  defp translate_group_title("phase-active-energy"), do: gettext("Per-Phase Active Energy")
+  defp translate_group_title("reactive-energy"), do: gettext("Reactive Energy")
+  defp translate_group_title(other), do: other
+
+  defp translate_register_label("pga"), do: gettext("Phase A Angle")
+  defp translate_register_label("pgb"), do: gettext("Phase B Angle")
+  defp translate_register_label("pgc"), do: gettext("Phase C Angle")
+  defp translate_register_label("yuaub"), do: gettext("Ua–Ub Angle")
+  defp translate_register_label("yuauc"), do: gettext("Ua–Uc Angle")
+  defp translate_register_label("yubuc"), do: gettext("Ub–Uc Angle")
+  defp translate_register_label("epa"), do: gettext("Phase A Active")
+  defp translate_register_label("epb"), do: gettext("Phase B Active")
+  defp translate_register_label("epc"), do: gettext("Phase C Active")
+  defp translate_register_label("eqa"), do: gettext("Phase A Reactive")
+  defp translate_register_label("eqb"), do: gettext("Phase B Reactive")
+  defp translate_register_label("eqc"), do: gettext("Phase C Reactive")
+  defp translate_register_label("eqt"), do: gettext("Total Reactive")
+  defp translate_register_label(other), do: other
 
   defp sample_payload(ref) do
     """

@@ -74,19 +74,20 @@ function formatLocalAxisClock(ms, spanMs, crossesMidnight) {
 function formatLocalTooltipTime(ms) {
   const d = new Date(ms)
   const now = new Date()
+  const locale = document.documentElement.lang || undefined
   const sameDay =
     d.getFullYear() === now.getFullYear() &&
     d.getMonth() === now.getMonth() &&
     d.getDate() === now.getDate()
 
   const timeStr = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
-  const tzParts = new Intl.DateTimeFormat([], { timeZoneName: "short" }).formatToParts(d)
+  const tzParts = new Intl.DateTimeFormat(locale, { timeZoneName: "short" }).formatToParts(d)
   const tzName = tzParts.find((p) => p.type === "timeZoneName")?.value || ""
 
   if (sameDay) {
     return tzName ? `${timeStr} ${tzName}` : timeStr
   }
-  const dateStr = d.toLocaleDateString([], { month: "short", day: "2-digit" })
+  const dateStr = d.toLocaleDateString(locale, { month: "short", day: "2-digit" })
   return tzName ? `${dateStr}, ${timeStr} ${tzName}` : `${dateStr}, ${timeStr}`
 }
 
@@ -181,6 +182,16 @@ export const TelemetryChart = {
     this.hiddenSeries = new Set()
     this.hoverIndex = null
     this.points = []
+    this.i18n = {}
+
+    try {
+      const parsedI18n = JSON.parse(this.el.dataset.i18n || "{}")
+      if (parsedI18n && typeof parsedI18n === "object") {
+        this.i18n = parsedI18n
+      }
+    } catch (_err) {
+      this.i18n = {}
+    }
 
     try {
       const parsed = JSON.parse(this.el.dataset.initialPoints || "[]")
@@ -282,7 +293,9 @@ export const TelemetryChart = {
     this.canvas.setAttribute("role", "img")
     this.canvas.setAttribute(
       "aria-label",
-      this.kind === "power" ? "Active power time series chart" : "RMS voltage time series chart"
+      this.kind === "power"
+        ? this.i18n.ariaPower || "Active power time series chart"
+        : this.i18n.ariaVoltage || "RMS voltage time series chart"
     )
 
     this.tooltipEl = document.createElement("div")
@@ -363,6 +376,10 @@ export const TelemetryChart = {
     return null
   },
 
+  seriesLabel(s) {
+    return (this.i18n.series && this.i18n.series[s.key]) || s.label
+  },
+
   syncLegend() {
     const series = this.activeSeries()
     const anyVoltage = hasAnyVoltageTelemetry(this.points)
@@ -395,7 +412,7 @@ export const TelemetryChart = {
       swatch.style.backgroundColor = color
 
       const label = document.createElement("span")
-      label.textContent = s.label
+      label.textContent = this.seriesLabel(s)
 
       btn.appendChild(swatch)
       btn.appendChild(label)
@@ -425,8 +442,12 @@ export const TelemetryChart = {
     }
 
     const sampleCount = this.points.length
-    this.legendRight.textContent =
-      sampleCount === 1 ? "1 sample" : `${sampleCount} samples`
+    if (sampleCount === 1) {
+      this.legendRight.textContent = this.i18n.sampleOne || "1 sample"
+    } else {
+      const template = this.i18n.sampleOther || "__COUNT__ samples"
+      this.legendRight.textContent = template.replace("__COUNT__", String(sampleCount))
+    }
   },
 
   findNearestPointIndex(targetT) {
@@ -519,8 +540,9 @@ export const TelemetryChart = {
       ctx.textBaseline = "middle"
       const message =
         this.points.length === 0
-          ? "No samples in this time window — waiting for live telemetry"
-          : "No active channels reported in this time window"
+          ? this.i18n.emptyNoSamples ||
+            "No samples in this time window — waiting for live telemetry"
+          : this.i18n.emptyNoChannels || "No active channels reported in this time window"
       ctx.fillText(message, width / 2, height / 2)
       this.tooltipEl.classList.add("hidden")
       this.plotGeom = null
@@ -866,7 +888,7 @@ export const TelemetryChart = {
         return `<div class="flex items-center justify-between gap-4 py-0.5">
           <span class="inline-flex items-center gap-1.5 opacity-85">
             <span style="background:${color}" class="inline-block h-2 w-2 rounded-full"></span>
-            ${s.label}
+            ${this.seriesLabel(s)}
           </span>
           <span class="tv-mono font-semibold">${formatMetricValue(v, this.kind)}</span>
         </div>`

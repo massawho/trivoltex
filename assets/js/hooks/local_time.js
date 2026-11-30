@@ -23,25 +23,27 @@ export const LocalTime = {
       d.getMonth() === now.getMonth() &&
       d.getDate() === now.getDate()
 
-    const timeStr = d.toLocaleTimeString([], {
+    const locale = document.documentElement.lang || undefined
+
+    const timeStr = d.toLocaleTimeString(locale, {
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
       hour12: false,
     })
 
-    const tzParts = new Intl.DateTimeFormat([], { timeZoneName: "short" }).formatToParts(d)
+    const tzParts = new Intl.DateTimeFormat(locale, { timeZoneName: "short" }).formatToParts(d)
     const tzName = tzParts.find((p) => p.type === "timeZoneName")?.value || ""
 
     if (sameDay) {
       this.el.textContent = tzName ? `${timeStr} ${tzName}` : timeStr
     } else {
-      const dateStr = d.toLocaleDateString([], { month: "short", day: "2-digit" })
+      const dateStr = d.toLocaleDateString(locale, { month: "short", day: "2-digit" })
       this.el.textContent = tzName
         ? `${dateStr}, ${timeStr} ${tzName}`
         : `${dateStr}, ${timeStr}`
     }
 
-    this.el.title = d.toLocaleString()
+    this.el.title = d.toLocaleString(locale)
   },
 }
