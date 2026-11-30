@@ -74,10 +74,22 @@ defmodule Trivoltex.Energy.Telemetry do
   def power_direction(%Reading{pt: pt}) when is_number(pt) and pt < 0, do: :exporting
 
   @doc """
-  Returns true when a power factor value is present and its magnitude is below `0.92`.
+  Returns true when a power factor value is present and its magnitude is strictly
+  below `threshold` (default `0.92`). Negative values during solar export are
+  evaluated by magnitude (`abs(pf) < threshold`).
   """
-  def low_power_factor?(pf) when is_number(pf), do: abs(pf) < @low_power_factor_threshold
-  def low_power_factor?(_), do: false
+  def low_power_factor?(pf, threshold \\ @low_power_factor_threshold)
+
+  def low_power_factor?(pf, threshold) when is_number(pf) and is_number(threshold),
+    do: abs(pf) < threshold
+
+  def low_power_factor?(_, _), do: false
+
+  @doc """
+  Returns true when a power factor value is negative (solar export quadrant).
+  """
+  def exporting_power_factor?(pf) when is_number(pf), do: pf < 0
+  def exporting_power_factor?(_), do: false
 
   @doc """
   Resolves energy totals strictly by field presence:
@@ -125,9 +137,12 @@ defmodule Trivoltex.Energy.Telemetry do
 
   @doc """
   Builds the per-phase balance breakdown for phases A, B, and C, separating
-  active phases (`u*rms >= 5.0V`) from inactive phases (`u*rms` is nil or `< 5.0V`).
+  active phases (`u*rms >= inactive_voltage_v`) from inactive phases (`u*rms` is
+  nil or `< inactive_voltage_v`).
   """
-  def phase_matrix(nil) do
+  def phase_matrix(reading, opts \\ [])
+
+  def phase_matrix(nil, _opts) do
     %{
       phases: [],
       active_phases: [],
@@ -138,7 +153,10 @@ defmodule Trivoltex.Energy.Telemetry do
     }
   end
 
-  def phase_matrix(%Reading{} = reading) do
+  def phase_matrix(%Reading{} = reading, opts) do
+    pf_threshold = Keyword.get(opts, :pf_threshold, @low_power_factor_threshold)
+    inactive_voltage_v = Keyword.get(opts, :inactive_voltage_v, @inactive_voltage_threshold)
+
     raw_phases = [
       build_phase(
         :a,
@@ -149,7 +167,9 @@ defmodule Trivoltex.Energy.Telemetry do
         reading.pa,
         reading.qa,
         reading.sa,
-        reading.pfa
+        reading.pfa,
+        pf_threshold,
+        inactive_voltage_v
       ),
       build_phase(
         :b,
@@ -160,7 +180,9 @@ defmodule Trivoltex.Energy.Telemetry do
         reading.pb,
         reading.qb,
         reading.sb,
-        reading.pfb
+        reading.pfb,
+        pf_threshold,
+        inactive_voltage_v
       ),
       build_phase(
         :c,
@@ -171,7 +193,9 @@ defmodule Trivoltex.Energy.Telemetry do
         reading.pc,
         reading.qc,
         reading.sc,
-        reading.pfc
+        reading.pfc,
+        pf_threshold,
+        inactive_voltage_v
       )
     ]
 
@@ -206,8 +230,8 @@ defmodule Trivoltex.Energy.Telemetry do
     }
   end
 
-  defp build_phase(key, label, short, voltage, current, p, q, s, pf) do
-    active? = is_number(voltage) and voltage >= @inactive_voltage_threshold
+  defp build_phase(key, label, short, voltage, current, p, q, s, pf, pf_threshold, inactive_v) do
+    active? = is_number(voltage) and voltage >= inactive_v
 
     inactive_reason =
       cond do
@@ -228,7 +252,8 @@ defmodule Trivoltex.Energy.Telemetry do
       reactive_power: q,
       apparent_power: s,
       power_factor: pf,
-      low_pf?: low_power_factor?(pf)
+      low_pf?: low_power_factor?(pf, pf_threshold),
+      exporting_pf?: exporting_power_factor?(pf)
     }
   end
 
@@ -313,7 +338,15 @@ defmodule Trivoltex.Energy.Telemetry do
       pc: reading.pc,
       uarms: reading.uarms,
       ubrms: reading.ubrms,
-      ucrms: reading.ucrms
+      ucrms: reading.ucrms,
+      iarms: reading.iarms,
+      ibrms: reading.ibrms,
+      icrms: reading.icrms,
+      itrms: reading.itrms,
+      pfa: reading.pfa,
+      pfb: reading.pfb,
+      pfc: reading.pfc,
+      pft: reading.pft
     }
   end
 

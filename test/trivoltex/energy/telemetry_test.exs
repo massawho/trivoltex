@@ -86,6 +86,20 @@ defmodule Trivoltex.Energy.TelemetryTest do
       refute matrix.has_apparent_power?
       assert matrix.has_power_factor?
     end
+
+    test "shows all non-nil phases (>= 0.0V) when inactive_voltage_v is set to 0.0" do
+      reading = %Reading{
+        uarms: 127.0,
+        ubrms: 0.0,
+        ucrms: nil,
+        pa: 500.0,
+        pb: 0.0
+      }
+
+      matrix = Telemetry.phase_matrix(reading, inactive_voltage_v: 0.0)
+      assert Enum.map(matrix.active_phases, & &1.key) == [:a, :b]
+      assert Enum.map(matrix.inactive_phases, & &1.key) == [:c]
+    end
   end
 
   describe "secondary_groups/1" do

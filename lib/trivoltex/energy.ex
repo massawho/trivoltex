@@ -7,10 +7,13 @@ defmodule Trivoltex.Energy do
   alias Trivoltex.Repo
 
   alias Trivoltex.Energy.Device
+  alias Trivoltex.Energy.PeriodRollups
   alias Trivoltex.Energy.Reading
+  alias Trivoltex.Energy.Settings
   alias Trivoltex.Energy.TimeRange
 
   @readings_topic "readings:new"
+  @settings_topic "settings:updated"
   @default_device_limit 50
   @default_reading_limit 360
 
@@ -18,6 +21,11 @@ defmodule Trivoltex.Energy do
   Returns the PubSub topic used for newly ingested readings.
   """
   def readings_topic, do: @readings_topic
+
+  @doc """
+  Returns the PubSub topic used for application settings updates.
+  """
+  def settings_topic, do: @settings_topic
 
   @doc """
   Subscribes the calling process to real-time reading broadcasts.
@@ -31,6 +39,76 @@ defmodule Trivoltex.Energy do
   """
   def unsubscribe_readings do
     Phoenix.PubSub.unsubscribe(Trivoltex.PubSub, @readings_topic)
+  end
+
+  @doc """
+  Subscribes the calling process to application settings updates.
+  """
+  def subscribe_settings do
+    Phoenix.PubSub.subscribe(Trivoltex.PubSub, @settings_topic)
+  end
+
+  @doc """
+  Unsubscribes the calling process from application settings updates.
+  """
+  def unsubscribe_settings do
+    Phoenix.PubSub.unsubscribe(Trivoltex.PubSub, @settings_topic)
+  end
+
+  @doc """
+  Fetches the single-row application settings, auto-creating it with sensible
+  defaults on first read.
+  """
+  def get_settings do
+    case Repo.one(from s in Settings, limit: 1) do
+      %Settings{} = settings ->
+        settings
+
+      nil ->
+        %Settings{}
+        |> Settings.changeset(%{})
+        |> Repo.insert(on_conflict: :nothing, conflict_target: [:singleton])
+
+        Repo.one!(from s in Settings, limit: 1)
+    end
+  end
+
+  @doc """
+  Returns an `%Ecto.Changeset{}` for tracking settings changes.
+  """
+  def change_settings(%Settings{} = settings, attrs \\ %{}) do
+    Settings.changeset(settings, attrs)
+  end
+
+  @doc """
+  Updates the singleton application settings and broadcasts
+  `{:settings_updated, settings}` on `"settings:updated"`.
+  """
+  def update_settings(attrs) when is_map(attrs) do
+    get_settings()
+    |> update_settings(attrs)
+  end
+
+  def update_settings(%Settings{} = settings, attrs) when is_map(attrs) do
+    settings
+    |> Settings.changeset(attrs)
+    |> Repo.update()
+    |> case do
+      {:ok, %Settings{} = updated} ->
+        Phoenix.PubSub.broadcast(Trivoltex.PubSub, @settings_topic, {:settings_updated, updated})
+        {:ok, updated}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:error, changeset}
+    end
+  end
+
+  @doc """
+  Loads Today, This Cycle/Month, and Last Cycle/Month SQL energy deltas (plus
+  per-phase Today deltas) for `device_id`.
+  """
+  def device_period_rollups(device_id, opts \\ []) when is_binary(device_id) do
+    PeriodRollups.load(device_id, opts)
   end
 
   @doc """
@@ -299,9 +377,21 @@ defmodule Trivoltex.Energy do
                 r.pc::double precision,
                 r.uarms::double precision,
                 r.ubrms::double precision,
-                r.ucrms::double precision
+                r.ucrms::double precision,
+                r.iarms::double precision,
+                r.ibrms::double precision,
+                r.icrms::double precision,
+                r.itrms::double precision,
+                r.pfa::double precision,
+                r.pfb::double precision,
+                r.pfc::double precision,
+                r.pft::double precision
               FROM (
-                SELECT id, inserted_at, pt, pa, pb, pc, uarms, ubrms, ucrms
+                SELECT
+                  id, inserted_at, pt, pa, pb, pc,
+                  uarms, ubrms, ucrms,
+                  iarms, ibrms, icrms, itrms,
+                  pfa, pfb, pfc, pft
                 FROM readings
                 WHERE device_id = $1::uuid
                   AND inserted_at >= $2
@@ -328,7 +418,15 @@ defmodule Trivoltex.Energy do
                 AVG(r.pc)::double precision AS pc,
                 AVG(r.uarms)::double precision AS uarms,
                 AVG(r.ubrms)::double precision AS ubrms,
-                AVG(r.ucrms)::double precision AS ucrms
+                AVG(r.ucrms)::double precision AS ucrms,
+                AVG(r.iarms)::double precision AS iarms,
+                AVG(r.ibrms)::double precision AS ibrms,
+                AVG(r.icrms)::double precision AS icrms,
+                AVG(r.itrms)::double precision AS itrms,
+                AVG(r.pfa)::double precision AS pfa,
+                AVG(r.pfb)::double precision AS pfb,
+                AVG(r.pfc)::double precision AS pfc,
+                AVG(r.pft)::double precision AS pft
               FROM readings r
               WHERE r.device_id = $1::uuid
                 AND r.inserted_at >= $2
@@ -343,7 +441,24 @@ defmodule Trivoltex.Energy do
       end
 
     points =
-      Enum.map(rows, fn [t_ms, pt, pa, pb, pc, uarms, ubrms, ucrms] ->
+      Enum.map(rows, fn [
+                          t_ms,
+                          pt,
+                          pa,
+                          pb,
+                          pc,
+                          uarms,
+                          ubrms,
+                          ucrms,
+                          iarms,
+                          ibrms,
+                          icrms,
+                          itrms,
+                          pfa,
+                          pfb,
+                          pfc,
+                          pft
+                        ] ->
         %{
           t: to_int!(t_ms),
           pt: round_nullable_float(pt),
@@ -352,7 +467,15 @@ defmodule Trivoltex.Energy do
           pc: round_nullable_float(pc),
           uarms: round_nullable_float(uarms),
           ubrms: round_nullable_float(ubrms),
-          ucrms: round_nullable_float(ucrms)
+          ucrms: round_nullable_float(ucrms),
+          iarms: round_nullable_float(iarms),
+          ibrms: round_nullable_float(ibrms),
+          icrms: round_nullable_float(icrms),
+          itrms: round_nullable_float(itrms),
+          pfa: round_nullable_pf(pfa),
+          pfb: round_nullable_pf(pfb),
+          pfc: round_nullable_pf(pfc),
+          pft: round_nullable_pf(pft)
         }
       end)
 
@@ -365,6 +488,9 @@ defmodule Trivoltex.Energy do
 
   defp round_nullable_float(nil), do: nil
   defp round_nullable_float(val) when is_number(val), do: Float.round(val * 1.0, 2)
+
+  defp round_nullable_pf(nil), do: nil
+  defp round_nullable_pf(val) when is_number(val), do: Float.round(val * 1.0, 3)
 
   @doc """
   Returns chronological readings for `device_id`, optionally bounded by `:since`
