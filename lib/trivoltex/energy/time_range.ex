@@ -306,6 +306,53 @@ defmodule Trivoltex.Energy.TimeRange do
   end
 
   @doc """
+  Shifts a `%TimeRange{}` backward (`:prev`) or forward (`:next`) by one window span.
+  - Calendar day ranges (`:date` or `"today"` preset) step by whole local calendar days,
+    clamped at `local_today`.
+  - Rolling preset and custom ranges step by their exact `span_seconds`, clamping `:next`
+    to `now` when reaching the present.
+  """
+  def shift(%__MODULE__{} = range, direction, opts \\ [])
+      when direction in [:prev, :next] do
+    now = Keyword.get(opts, :now, DateTime.utc_now()) |> DateTime.truncate(:second)
+    today_full_day? = Keyword.get(opts, :today_full_day?, false)
+
+    case {range.mode, range.preset, range.date, direction} do
+      {:date, _, %Date{} = date, :prev} ->
+        build_date(Date.add(date, -1), range.timezone, now, today_full_day?)
+
+      {:date, _, %Date{} = date, :next} ->
+        today = local_today(range.timezone)
+        target = Date.add(date, 1)
+        clamped = if Date.compare(target, today) == :gt, do: today, else: target
+        build_date(clamped, range.timezone, now, today_full_day?)
+
+      {:preset, "today", %Date{} = date, :prev} ->
+        build_date(Date.add(date, -1), range.timezone, now, today_full_day?)
+
+      {:preset, "today", _, :next} ->
+        build_preset("today", range.timezone, now, today_full_day?)
+
+      {_, _, _, :prev} ->
+        span = span_seconds(range)
+        new_to = range.from_utc
+        new_from = DateTime.add(new_to, -span, :second)
+        build_custom(new_from, new_to, range.timezone)
+
+      {_, _, _, :next} ->
+        span = span_seconds(range)
+        new_from = range.to_utc
+        new_to = DateTime.add(new_from, span, :second)
+
+        if DateTime.compare(new_to, now) in [:gt, :eq] do
+          build_custom(DateTime.add(now, -span, :second), now, range.timezone)
+        else
+          build_custom(new_from, new_to, range.timezone)
+        end
+    end
+  end
+
+  @doc """
   Parses and validates a manual local-timezone datetime form submission
   (`YYYY-MM-DD HH:mm` or `YYYY-MM-DDTHH:mm`, optional `:ss`).
 

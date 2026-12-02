@@ -1,6 +1,8 @@
-// Detects the browser's IANA timezone for the shared TimeRange bar
-// and powers the interactive calendar date range picker inside the
-// Custom Time Range popover, keeping it two-way synced with From/To inputs.
+// Detects the browser's IANA timezone for the shared TimeRange bar,
+// powers the interactive calendar date range picker inside the Custom flyout,
+// and implements a geometric Safe-Triangle (aim-cone) hover controller so
+// moving diagonally from the "Custom" menu row toward the side datepicker
+// never prematurely collapses the flyout.
 
 function pad2(n) {
   return String(n).padStart(2, "0")
@@ -95,19 +97,75 @@ function weekdayHeaders(locale) {
   return labels
 }
 
+// Barycentric / cross-product sign check for point-in-triangle (inclusive)
+function triangleSign(p1, p2, p3) {
+  return (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y)
+}
+
+function isPointInTriangle(pt, v1, v2, v3) {
+  const d1 = triangleSign(pt, v1, v2)
+  const d2 = triangleSign(pt, v2, v3)
+  const d3 = triangleSign(pt, v3, v1)
+  const hasNeg = d1 < 0 || d2 < 0 || d3 < 0
+  const hasPos = d1 > 0 || d2 > 0 || d3 > 0
+  return !(hasNeg && hasPos)
+}
+
+function isPointInRect(pt, rect, pad = 0) {
+  return (
+    pt.x >= rect.left - pad &&
+    pt.x <= rect.right + pad &&
+    pt.y >= rect.top - pad &&
+    pt.y <= rect.bottom + pad
+  )
+}
+
 export const TimeRangePicker = {
   mounted() {
     this.wasOpen = this.el.dataset.open === "true"
+    this.flyoutOpen = false
+    this.flyoutPinnedByClick = false
+    this.safeTriangle = null
+    this.closeTimer = null
+    this.lastPointer = null
+
     this.syncTimezone()
+
+    this._onResize = () => {
+      if (this.wasOpen) {
+        this.clampDropdownToViewport()
+        if (this.flyoutOpen) this.positionFlyout()
+      }
+    }
+    window.addEventListener("resize", this._onResize)
+
     if (this.wasOpen) {
-      this.initCalendar()
+      this.setupDropdown()
+    }
+  },
+
+  destroyed() {
+    this.teardownFlyoutListeners()
+    if (this._onResize) {
+      window.removeEventListener("resize", this._onResize)
     }
   },
 
   updated() {
     const isOpen = this.el.dataset.open === "true"
+    const hasError = this.el.dataset.hasError === "true"
+
     if (isOpen && !this.wasOpen) {
-      this.initCalendar()
+      this.setupDropdown()
+    } else if (!isOpen && this.wasOpen) {
+      this.teardownFlyoutListeners()
+      this.flyoutOpen = false
+      this.flyoutPinnedByClick = false
+    } else if (isOpen) {
+      this.bindFlyoutElements()
+      if (hasError) {
+        this.openFlyout(true)
+      }
     }
     this.wasOpen = isOpen
   },
@@ -123,6 +181,279 @@ export const TimeRangePicker = {
       }
     } catch (_err) {
       // Keep server fallback when Intl API is unavailable
+    }
+  },
+
+  setupDropdown() {
+    this.initCalendar()
+    this.clampDropdownToViewport()
+    this.bindFlyoutElements()
+    if (this.el.dataset.hasError === "true") {
+      this.openFlyout(true)
+    }
+  },
+
+  bindFlyoutElements() {
+    const customItem = this.el.querySelector("#time-range-custom-item")
+    const flyout = this.el.querySelector("#time-range-custom-flyout")
+    const popover = this.el.querySelector("#time-range-popover")
+    if (!customItem || !flyout || !popover) return
+
+    this.customItemEl = customItem
+    this.flyoutEl = flyout
+    this.popoverEl = popover
+
+    if (!customItem.dataset.flyoutBound) {
+      customItem.dataset.flyoutBound = "true"
+
+      customItem.addEventListener("mouseenter", (e) => {
+        this.lastPointer = { x: e.clientX, y: e.clientY }
+        this.cancelCloseTimer()
+        this.safeTriangle = null
+        this.openFlyout(false)
+      })
+
+      customItem.addEventListener("mouseleave", (e) => {
+        if (this.flyoutPinnedByClick) return
+        if (this.isInputFocusedInFlyout()) return
+        this.startSafeTriangleTracking({ x: e.clientX, y: e.clientY })
+      })
+
+      customItem.addEventListener("click", (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        if (this.flyoutOpen && this.flyoutPinnedByClick) {
+          this.flyoutPinnedByClick = false
+          this.closeFlyout()
+        } else {
+          this.openFlyout(true)
+        }
+      })
+    }
+
+    if (!flyout.dataset.flyoutBound) {
+      flyout.dataset.flyoutBound = "true"
+
+      flyout.addEventListener("mouseenter", () => {
+        this.cancelCloseTimer()
+        this.safeTriangle = null
+      })
+
+      flyout.addEventListener("mouseleave", (e) => {
+        if (this.flyoutPinnedByClick) return
+        if (this.isInputFocusedInFlyout()) return
+        const pt = { x: e.clientX, y: e.clientY }
+        const itemRect = this.customItemEl?.getBoundingClientRect()
+        if (itemRect && isPointInRect(pt, itemRect, 4)) {
+          return
+        }
+        this.scheduleClose(120)
+      })
+    }
+  },
+
+  isInputFocusedInFlyout() {
+    if (!this.flyoutEl) return false
+    const active = document.activeElement
+    return active && this.flyoutEl.contains(active) && active.tagName === "INPUT"
+  },
+
+  openFlyout(pinByClick = false) {
+    if (!this.flyoutEl || !this.customItemEl) return
+    this.flyoutOpen = true
+    if (pinByClick) this.flyoutPinnedByClick = true
+
+    this.flyoutEl.classList.remove("hidden")
+    this.flyoutEl.classList.add("block")
+    this.flyoutEl.dataset.flyoutOpen = "true"
+    this.customItemEl.setAttribute("aria-expanded", "true")
+    this.customItemEl.classList.add("bg-[var(--tv-surface-subtle)]")
+
+    this.positionFlyout()
+    this.renderCalendar()
+  },
+
+  closeFlyout() {
+    this.cancelCloseTimer()
+    this.teardownDocMove()
+    this.safeTriangle = null
+    this.flyoutOpen = false
+    this.flyoutPinnedByClick = false
+
+    if (this.flyoutEl) {
+      this.flyoutEl.classList.add("hidden")
+      this.flyoutEl.classList.remove("block")
+      this.flyoutEl.dataset.flyoutOpen = "false"
+    }
+    if (this.customItemEl) {
+      this.customItemEl.setAttribute("aria-expanded", "false")
+      this.customItemEl.classList.remove("bg-[var(--tv-surface-subtle)]")
+    }
+  },
+
+  positionFlyout() {
+    if (!this.flyoutEl || !this.popoverEl) return
+    if (window.innerWidth < 640) {
+      // Mobile: stacks inline inside dropdown cleanly
+      this.flyoutEl.style.left = ""
+      this.flyoutEl.style.right = ""
+      this.flyoutEl.style.marginLeft = ""
+      this.flyoutEl.style.marginRight = ""
+      this.flyoutSide = "bottom"
+      return
+    }
+
+    const preferredSide = this.el.dataset.align === "right" ? "left" : "right"
+    const popRect = this.popoverEl.getBoundingClientRect()
+    const flyWidth = this.flyoutEl.offsetWidth || 324
+    const pad = 12
+    const vw = window.innerWidth
+
+    let side = preferredSide
+    if (side === "right" && popRect.right + flyWidth + pad > vw && popRect.left - flyWidth - pad >= 0) {
+      side = "left"
+    } else if (side === "left" && popRect.left - flyWidth - pad < 0 && popRect.right + flyWidth + pad <= vw) {
+      side = "right"
+    }
+
+    this.flyoutSide = side
+    if (side === "left") {
+      this.flyoutEl.style.left = "auto"
+      this.flyoutEl.style.right = "100%"
+      this.flyoutEl.style.marginRight = "4px"
+      this.flyoutEl.style.marginLeft = "0px"
+    } else {
+      this.flyoutEl.style.right = "auto"
+      this.flyoutEl.style.left = "100%"
+      this.flyoutEl.style.marginLeft = "4px"
+      this.flyoutEl.style.marginRight = "0px"
+    }
+  },
+
+  // Build geometric safe-triangle from cursor exit point to the near vertical edge of the flyout
+  startSafeTriangleTracking(exitPt) {
+    if (!this.flyoutEl || !this.flyoutOpen) return
+    const flyRect = this.flyoutEl.getBoundingClientRect()
+    if (flyRect.width === 0 || flyRect.height === 0) {
+      this.closeFlyout()
+      return
+    }
+
+    // If cursor already landed inside flyout (or 6px bridge gap), keep open
+    if (isPointInRect(exitPt, flyRect, 6)) {
+      return
+    }
+
+    const opensLeft = flyRect.right <= (this.popoverEl?.getBoundingClientRect().left ?? flyRect.right) + 8
+    const nearX = opensLeft ? flyRect.right : flyRect.left
+    // Pad apex slightly behind the exit point so micro-jitter never drops out of cone
+    const apex = {
+      x: opensLeft ? exitPt.x + 8 : exitPt.x - 8,
+      y: exitPt.y,
+    }
+    const cornerTop = { x: nearX, y: flyRect.top - 16 }
+    const cornerBottom = { x: nearX, y: flyRect.bottom + 16 }
+
+    this.safeTriangle = { apex, cornerTop, cornerBottom, opensLeft }
+    this.attachDocMove()
+    // Idle grace fallback: if user stops moving on a preset inside the triangle, close after 320ms
+    this.scheduleClose(320)
+  },
+
+  attachDocMove() {
+    if (this._onDocMove) return
+    this._onDocMove = (e) => {
+      if (!this.flyoutOpen || this.flyoutPinnedByClick || !this.safeTriangle) {
+        this.teardownDocMove()
+        return
+      }
+      if (this.isInputFocusedInFlyout()) {
+        this.cancelCloseTimer()
+        return
+      }
+
+      const pt = { x: e.clientX, y: e.clientY }
+      const flyRect = this.flyoutEl?.getBoundingClientRect()
+      const itemRect = this.customItemEl?.getBoundingClientRect()
+
+      // Landed safely inside the flyout or back on the Custom row
+      if (
+        (flyRect && isPointInRect(pt, flyRect, 4)) ||
+        (itemRect && isPointInRect(pt, itemRect, 2))
+      ) {
+        this.cancelCloseTimer()
+        this.safeTriangle = null
+        this.teardownDocMove()
+        return
+      }
+
+      const { apex, cornerTop, cornerBottom, opensLeft } = this.safeTriangle
+      const inCone = isPointInTriangle(pt, apex, cornerTop, cornerBottom)
+
+      if (inCone) {
+        // Re-anchor apex forward as cursor approaches the flyout so the cone stays tight
+        const movingTowardFlyout =
+          !this.lastPointer ||
+          (opensLeft ? pt.x <= this.lastPointer.x + 1 : pt.x >= this.lastPointer.x - 1)
+
+        this.lastPointer = pt
+        if (movingTowardFlyout) {
+          this.safeTriangle.apex = {
+            x: opensLeft ? pt.x + 8 : pt.x - 8,
+            y: pt.y,
+          }
+          // Refresh grace timer while actively traversing the safe triangle
+          this.scheduleClose(280)
+        }
+      } else {
+        // Pointer clearly left the safe triangle -> close immediately
+        this.closeFlyout()
+      }
+    }
+    document.addEventListener("mousemove", this._onDocMove)
+  },
+
+  teardownDocMove() {
+    if (this._onDocMove) {
+      document.removeEventListener("mousemove", this._onDocMove)
+      this._onDocMove = null
+    }
+  },
+
+  scheduleClose(delayMs) {
+    this.cancelCloseTimer()
+    this.closeTimer = window.setTimeout(() => {
+      if (!this.flyoutPinnedByClick && !this.isInputFocusedInFlyout()) {
+        this.closeFlyout()
+      }
+    }, delayMs)
+  },
+
+  cancelCloseTimer() {
+    if (this.closeTimer) {
+      window.clearTimeout(this.closeTimer)
+      this.closeTimer = null
+    }
+  },
+
+  teardownFlyoutListeners() {
+    this.cancelCloseTimer()
+    this.teardownDocMove()
+    this.safeTriangle = null
+  },
+
+  clampDropdownToViewport() {
+    const popover = this.el.querySelector("#time-range-popover")
+    if (!popover) return
+    popover.style.marginLeft = "0px"
+    const rect = popover.getBoundingClientRect()
+    const pad = 12
+    const vw = window.innerWidth
+    if (rect.right > vw - pad) {
+      const shiftLeft = Math.max(-(rect.left - pad), vw - pad - rect.right)
+      popover.style.marginLeft = `${Math.round(shiftLeft)}px`
+    } else if (rect.left < pad) {
+      popover.style.marginLeft = `${Math.round(pad - rect.left)}px`
     }
   },
 
@@ -274,22 +605,22 @@ export const TimeRangePicker = {
 
     this.calEl.innerHTML = ""
 
-    // Quick range shortcuts row
+    // Flat quick range shortcuts row (no heavy borders)
     const shortcutRow = document.createElement("div")
-    shortcutRow.className = "mb-2.5 flex flex-wrap items-center gap-1.5"
+    shortcutRow.className = "mb-3 flex flex-wrap items-center gap-1.5"
     for (const sc of shortcuts) {
       const btn = document.createElement("button")
       btn.type = "button"
       btn.id = sc.id
       btn.textContent = sc.label
       btn.className =
-        "cursor-pointer rounded border border-[var(--tv-border)] bg-[var(--tv-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--tv-ink-secondary)] transition-colors hover:border-[var(--tv-border-strong)] hover:bg-[var(--tv-surface-subtle)] hover:text-[var(--tv-ink)]"
+        "cursor-pointer rounded-[4px] bg-[var(--tv-surface-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--tv-ink-secondary)] transition-colors hover:bg-[var(--tv-surface-hover)] hover:text-[var(--tv-ink)]"
       btn.addEventListener("click", sc.run)
       shortcutRow.appendChild(btn)
     }
     this.calEl.appendChild(shortcutRow)
 
-    // Month header with prev / next navigation
+    // Month header with prev / next navigation (clean ghost arrows, no bordered boxes)
     const header = document.createElement("div")
     header.className = "mb-2 flex items-center justify-between gap-2"
 
@@ -298,7 +629,7 @@ export const TimeRangePicker = {
     prevBtn.id = "cal-prev-month"
     prevBtn.setAttribute("aria-label", this.i18n.prevMonth || "Previous month")
     prevBtn.className =
-      "inline-flex size-7 cursor-pointer items-center justify-center rounded border border-[var(--tv-border)] bg-[var(--tv-surface)] text-[var(--tv-ink-secondary)] transition-colors hover:bg-[var(--tv-surface-subtle)] hover:text-[var(--tv-ink)]"
+      "inline-flex size-6 cursor-pointer items-center justify-center rounded text-[var(--tv-ink-muted)] transition-colors hover:bg-[var(--tv-surface-subtle)] hover:text-[var(--tv-ink)]"
     prevBtn.innerHTML = `<svg viewBox="0 0 16 16" fill="currentColor" class="size-3.5" aria-hidden="true"><path fill-rule="evenodd" d="M9.78 4.22a.75.75 0 0 1 0 1.06L7.06 8l2.72 2.72a.75.75 0 1 1-1.06 1.06L5.47 8.53a.75.75 0 0 1 0-1.06l3.25-3.25a.75.75 0 0 1 1.06 0Z" clip-rule="evenodd"/></svg>`
     prevBtn.addEventListener("click", () => {
       const d = new Date(this.viewYear, this.viewMonth - 1, 1)
@@ -317,7 +648,7 @@ export const TimeRangePicker = {
     nextBtn.id = "cal-next-month"
     nextBtn.setAttribute("aria-label", this.i18n.nextMonth || "Next month")
     nextBtn.className =
-      "inline-flex size-7 cursor-pointer items-center justify-center rounded border border-[var(--tv-border)] bg-[var(--tv-surface)] text-[var(--tv-ink-secondary)] transition-colors hover:bg-[var(--tv-surface-subtle)] hover:text-[var(--tv-ink)]"
+      "inline-flex size-6 cursor-pointer items-center justify-center rounded text-[var(--tv-ink-muted)] transition-colors hover:bg-[var(--tv-surface-subtle)] hover:text-[var(--tv-ink)]"
     nextBtn.innerHTML = `<svg viewBox="0 0 16 16" fill="currentColor" class="size-3.5" aria-hidden="true"><path fill-rule="evenodd" d="M6.22 4.22a.75.75 0 0 1 1.06 0l3.25 3.25a.75.75 0 0 1 0 1.06l-3.25 3.25a.75.75 0 0 1-1.06-1.06L8.94 8 6.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd"/></svg>`
     nextBtn.addEventListener("click", () => {
       const d = new Date(this.viewYear, this.viewMonth + 1, 1)
@@ -381,8 +712,7 @@ export const TimeRangePicker = {
       } else if (isBetween) {
         classes += "bg-[var(--tv-accent-soft)] font-medium text-[var(--tv-accent-ink)]"
       } else {
-        classes +=
-          "rounded-md text-[var(--tv-ink)] hover:bg-[var(--tv-surface-hover)]"
+        classes += "rounded-md text-[var(--tv-ink)] hover:bg-[var(--tv-surface-subtle)]"
       }
 
       if (isToday && !isStart && !isEnd) {
