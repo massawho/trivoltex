@@ -83,6 +83,8 @@
   --tv-export-soft: #ecfdf5;
   --tv-export-border: #a7f3d0;
 
+  --tv-reactive: #4f46e5;
+
   /* Status & Thresholds */
   --tv-ok: #047857;
   --tv-ok-soft: #ecfdf5;
@@ -130,6 +132,8 @@
   --tv-chart-tooltip-bg: rgba(16, 24, 36, 0.96);
   --tv-chart-tooltip-ink: #f8fafc;
   --tv-chart-tooltip-border: #2a394e;
+  --tv-tooltip-import: #60a5fa;
+  --tv-tooltip-export: #34d399;
 
   /* Browser Surfaces */
   --tv-selection-bg: #bfdbfe;
@@ -176,6 +180,8 @@
   --tv-export-soft: rgba(16, 185, 129, 0.15);
   --tv-export-border: rgba(52, 211, 153, 0.36);
 
+  --tv-reactive: #818cf8;
+
   --tv-ok: #34d399;
   --tv-ok-soft: rgba(16, 185, 129, 0.15);
   --tv-ok-border: rgba(52, 211, 153, 0.34);
@@ -196,7 +202,7 @@
   --tv-phase-c-soft: rgba(45, 212, 191, 0.14);
 
   --tv-chart-grid: rgba(226, 232, 240, 0.08);
-  --tv-chart-zero: rgba(226, 232, 240, 0.28);
+  --tv-chart-zero: rgba(226, 232, 240, 0.38);
   --tv-chart-bound: rgba(251, 191, 36, 0.30);
   --tv-chart-bound-ink: rgba(251, 191, 36, 0.72);
   --tv-chart-axis: #8fa3bd;
@@ -220,6 +226,8 @@
   --tv-chart-tooltip-bg: rgba(8, 12, 18, 0.96);
   --tv-chart-tooltip-ink: #eef3f9;
   --tv-chart-tooltip-border: #33455e;
+  --tv-tooltip-import: #60a5fa;
+  --tv-tooltip-export: #34d399;
 
   --tv-selection-bg: rgba(96, 165, 250, 0.30);
   --tv-selection-ink: #f8fafc;
@@ -298,8 +306,53 @@ a {
   animation: tv-live-pulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
+/* Chart Inspector Icon Micro-Interaction (no background box on hover) */
+@keyframes tv-inspect-pop {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  55% {
+    transform: translateY(-2px) scale(1.22);
+  }
+  100% {
+    transform: translateY(-1px) scale(1.14);
+  }
+}
+
+.tv-inspect-btn {
+  transition: color 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tv-inspect-btn:hover {
+  color: var(--tv-accent);
+  animation: tv-inspect-pop 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tv-inspect-btn:active {
+  animation: none;
+  transform: translateY(0) scale(0.92);
+}
+
+/* Anchored Dropdown Entrance */
+@keyframes tv-dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tv-dropdown-enter {
+  animation: tv-dropdown-in 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .tv-live-dot {
+  .tv-live-dot,
+  .tv-inspect-btn:hover,
+  .tv-dropdown-enter {
     animation: none;
   }
 }

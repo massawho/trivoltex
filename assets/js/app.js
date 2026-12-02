@@ -10,7 +10,9 @@ import {DeviceSwitcher} from "./hooks/device_switcher"
 import {LocalTime} from "./hooks/local_time"
 import {OverviewTimezone} from "./hooks/overview_timezone"
 import {DailyPowerChart} from "./hooks/daily_power_chart"
-import {HourlyEnergyChart} from "./hooks/hourly_energy_chart"
+import {ConsumptionLineChart} from "./hooks/consumption_line_chart"
+import {GenerationConsumptionChart} from "./hooks/generation_consumption_chart"
+import {GenerationPowerChart} from "./hooks/generation_power_chart"
 import {TimeRangePicker} from "./hooks/time_range_picker"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
@@ -24,7 +26,9 @@ const liveSocket = new LiveSocket("/live", Socket, {
     LocalTime,
     OverviewTimezone,
     DailyPowerChart,
-    HourlyEnergyChart,
+    ConsumptionLineChart,
+    GenerationConsumptionChart,
+    GenerationPowerChart,
     TimeRangePicker,
   },
 })

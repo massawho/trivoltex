@@ -19,9 +19,9 @@ defmodule Trivoltex.EnergyTelemetryQueriesTest do
       :ok = Energy.subscribe_readings()
 
       {:ok, reading} = Energy.create_reading(device.ref, %{pt: 320.5, uarms: 220.0})
+      reading_id = reading.id
 
-      assert_receive {:new_reading, received}
-      assert received.id == reading.id
+      assert_receive {:new_reading, %{id: ^reading_id} = received}
       assert received.device_id == device.id
       assert received.pt == 320.5
     end

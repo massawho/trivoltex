@@ -14,6 +14,8 @@ defmodule Trivoltex.Energy.DailyOverview do
 
   import Ecto.Query, warn: false
 
+  alias Trivoltex.Energy.AnalyticsCharts
+  alias Trivoltex.Energy.Device
   alias Trivoltex.Energy.TimeRange
   alias Trivoltex.Repo
 
@@ -21,7 +23,6 @@ defmodule Trivoltex.Energy.DailyOverview do
   @bucket_minutes 5
   @buckets_per_day div(24 * 60, @bucket_minutes)
   @hours_per_day 24
-  @baseline_lookback_hours 24
   @max_timezone_length 64
 
   @unidirectional_palette [
@@ -181,11 +182,12 @@ defmodule Trivoltex.Energy.DailyOverview do
   - Adaptive energy delta bar grouping (`:hourly` when `<= 48h`, `:daily` when `> 48h`)
   - Exact per-device energy summary cards scoped strictly to `[from_utc, to_utc]`
   """
-  def load_range(%TimeRange{} = range, _opts \\ []) do
+  def load_range(%TimeRange{} = range, opts \\ []) do
     tz = range.timezone
     bucket_spec = TimeRange.bucket_spec(range)
     energy_granularity = TimeRange.energy_granularity(range)
     local_today = TimeRange.local_today(tz)
+    inactive_voltage_v = Keyword.get(opts, :inactive_voltage_v, 5.0)
 
     slots =
       generate_energy_slots(
@@ -201,10 +203,22 @@ defmodule Trivoltex.Energy.DailyOverview do
     raw_devices =
       fetch_active_devices_in_range(range.from_utc, range.to_utc, range.end_exclusive?)
 
-    if raw_devices == [] do
-      empty_range_overview(range, local_today, bucket_spec, energy_granularity, slots)
+    {included_devices, excluded_devices} =
+      Enum.split_with(raw_devices, &Map.get(&1, :include_in_overview, true))
+
+    excluded_active_count = length(excluded_devices)
+
+    if included_devices == [] do
+      empty_range_overview(
+        range,
+        local_today,
+        bucket_spec,
+        energy_granularity,
+        slots,
+        excluded_active_count
+      )
     else
-      classified = classify_and_order_devices(raw_devices)
+      classified = classify_and_order_devices(included_devices)
       device_ids = Enum.map(classified, & &1.raw_id)
 
       baselines = fetch_pre_day_baselines(device_ids, range.from_utc)
@@ -214,7 +228,8 @@ defmodule Trivoltex.Energy.DailyOverview do
           range.from_utc,
           range.to_utc,
           bucket_spec,
-          range.end_exclusive?
+          range.end_exclusive?,
+          device_ids
         )
 
       slot_rows =
@@ -223,7 +238,8 @@ defmodule Trivoltex.Energy.DailyOverview do
           range.to_utc,
           tz,
           energy_granularity,
-          range.end_exclusive?
+          range.end_exclusive?,
+          device_ids
         )
 
       power_by_device = group_adaptive_power_rows(power_rows)
@@ -251,6 +267,17 @@ defmodule Trivoltex.Energy.DailyOverview do
         |> Enum.reject(&is_nil/1)
         |> Enum.max(DateTime, fn -> nil end)
 
+      consumption_chart =
+        AnalyticsCharts.load_overview_consumption(classified, range, bucket_spec,
+          inactive_voltage_v: inactive_voltage_v
+        )
+
+      gen_vs_con_chart =
+        AnalyticsCharts.load_generation_vs_consumption(range, devices: classified)
+
+      %{device_count: generation_device_count, payload: generation_power_chart} =
+        AnalyticsCharts.load_overview_generation_power(classified, range, bucket_spec)
+
       %{
         range: range,
         timezone: tz,
@@ -260,10 +287,15 @@ defmodule Trivoltex.Energy.DailyOverview do
         bucket_spec: bucket_spec,
         energy_granularity: energy_granularity,
         last_reading_at: last_reading_at,
+        excluded_active_count: excluded_active_count,
         devices: Enum.map(devices_with_metrics, &Map.delete(&1, :power_points)),
         power_chart: build_range_power_chart_payload(devices_with_metrics, range, bucket_spec),
         energy_chart:
-          build_range_energy_chart_payload(devices_with_metrics, range, energy_granularity, slots)
+          build_range_energy_chart_payload(devices_with_metrics, range, energy_granularity, slots),
+        consumption_chart: consumption_chart,
+        gen_vs_con_chart: gen_vs_con_chart,
+        generation_power_chart: generation_power_chart,
+        generation_device_count: generation_device_count
       }
     end
   end
@@ -367,16 +399,20 @@ defmodule Trivoltex.Energy.DailyOverview do
           d.id,
           d.name,
           d.ref,
+          d.role,
+          d.include_in_overview,
           COUNT(r.id)::integer AS reading_count,
           COUNT(r.ept_g)::integer AS ept_g_count,
           COUNT(r.ept_c)::integer AS ept_c_count,
           COUNT(r.ept)::integer AS ept_count,
+          COUNT(COALESCE(r.epa_g, r.epb_g, r.epc_g))::integer AS phase_gen_count,
           MAX(r.inserted_at) AS last_reading_at
         FROM devices d
         INNER JOIN readings r ON r.device_id = d.id
-        WHERE r.inserted_at >= $1
+        WHERE d.include_in_overview = TRUE
+          AND r.inserted_at >= $1
           AND r.inserted_at < $2
-        GROUP BY d.id, d.name, d.ref
+        GROUP BY d.id, d.name, d.ref, d.role, d.include_in_overview
         ORDER BY d.name ASC, d.ref ASC, d.id ASC
         """,
         [day_start_utc, day_end_utc]
@@ -386,21 +422,33 @@ defmodule Trivoltex.Energy.DailyOverview do
                         raw_id,
                         name,
                         ref,
+                        role_str,
+                        include_in_overview,
                         reading_count,
                         ept_g_count,
                         ept_c_count,
                         ept_count,
+                        phase_gen_count,
                         last_reading_at
                       ] ->
       id = decode_uuid!(raw_id)
-      mode = if ept_g_count > 0 or ept_c_count > 0, do: :bidirectional, else: :unidirectional
+
+      caps = %{
+        has_ept_g?: ept_g_count > 0,
+        has_ept_c?: ept_c_count > 0,
+        has_phase_gen?: phase_gen_count > 0
+      }
+
+      role = Device.resolve_role(role_str, caps)
 
       %{
         raw_id: raw_id,
         id: id,
         name: name,
         ref: ref,
-        mode: mode,
+        role: role,
+        include_in_overview: include_in_overview,
+        mode: Device.legacy_mode(role),
         reading_count: reading_count,
         has_ept_g?: ept_g_count > 0,
         has_ept_c?: ept_c_count > 0,
@@ -411,15 +459,29 @@ defmodule Trivoltex.Energy.DailyOverview do
   end
 
   defp classify_and_order_devices(raw_devices) do
-    {bidir, unidir} = Enum.split_with(raw_devices, &(&1.mode == :bidirectional))
+    bidir = Enum.filter(raw_devices, &(&1.mode == :bidirectional))
+    gen = Enum.filter(raw_devices, &(&1.mode == :generation))
+    unidir = Enum.filter(raw_devices, &(&1.mode == :unidirectional))
 
     bidir_tagged =
       bidir
       |> Enum.with_index()
       |> Enum.map(fn {dev, idx} ->
+        Map.merge(dev, %{role_index: idx, accent: nil})
+      end)
+
+    gen_tagged =
+      gen
+      |> Enum.with_index()
+      |> Enum.map(fn {dev, idx} ->
         Map.merge(dev, %{
           role_index: idx,
-          accent: nil
+          accent: %{
+            key: "export",
+            css_var: "--tv-export",
+            hex_light: "#047857",
+            hex_dark: "#34d399"
+          }
         })
       end)
 
@@ -428,36 +490,34 @@ defmodule Trivoltex.Energy.DailyOverview do
       |> Enum.with_index()
       |> Enum.map(fn {dev, idx} ->
         accent = Enum.at(@unidirectional_palette, rem(idx, length(@unidirectional_palette)))
-
-        Map.merge(dev, %{
-          role_index: idx,
-          accent: accent
-        })
+        Map.merge(dev, %{role_index: idx, accent: accent})
       end)
 
-    bidir_tagged ++ unidir_tagged
+    bidir_tagged ++ gen_tagged ++ unidir_tagged
   end
 
   defp fetch_pre_day_baselines([], _day_start_utc), do: %{}
 
   defp fetch_pre_day_baselines(raw_device_ids, day_start_utc) do
-    lookback_start = DateTime.add(day_start_utc, -@baseline_lookback_hours * 3600, :second)
-
     {:ok, %{rows: rows}} =
       Repo.query(
         """
-        SELECT DISTINCT ON (r.device_id)
-          r.device_id,
-          r.ept_g::double precision,
-          r.ept_c::double precision,
-          r.ept::double precision
-        FROM readings r
-        WHERE r.device_id = ANY($1::uuid[])
-          AND r.inserted_at >= $2
-          AND r.inserted_at < $3
-        ORDER BY r.device_id, r.inserted_at DESC, r.id DESC
+        SELECT
+          d.device_id,
+          b.ept_g::double precision,
+          b.ept_c::double precision,
+          b.ept::double precision
+        FROM unnest($1::uuid[]) AS d(device_id)
+        JOIN LATERAL (
+          SELECT r.ept_g, r.ept_c, r.ept
+          FROM readings r
+          WHERE r.device_id = d.device_id
+            AND r.inserted_at < $2
+          ORDER BY r.inserted_at DESC, r.id DESC
+          LIMIT 1
+        ) b ON true
         """,
-        [raw_device_ids, lookback_start, day_start_utc]
+        [raw_device_ids, day_start_utc]
       )
 
     Map.new(rows, fn [raw_id, ept_g, ept_c, ept] ->
@@ -549,12 +609,40 @@ defmodule Trivoltex.Energy.DailyOverview do
     }
   end
 
-  defp compute_device_hourly_deltas(:unidirectional, hour_map, baseline) do
+  defp compute_device_hourly_deltas(:generation, hour_map, baseline) do
+    g_stats = extract_register_stats(hour_map, :ept_g)
     ept_stats = extract_register_stats(hour_map, :ept)
 
+    {stats, base} =
+      if any_stat_max?(g_stats) or not is_nil(baseline && baseline.ept_g) do
+        {g_stats, baseline && baseline.ept_g}
+      else
+        {ept_stats, baseline && baseline.ept}
+      end
+
     %{
-      consumed: compute_hourly_counter_deltas(ept_stats, baseline && baseline.ept)
+      generated: compute_hourly_counter_deltas(stats, base)
     }
+  end
+
+  defp compute_device_hourly_deltas(:unidirectional, hour_map, baseline) do
+    ept_stats = extract_register_stats(hour_map, :ept)
+    c_stats = extract_register_stats(hour_map, :ept_c)
+
+    {stats, base} =
+      if any_stat_max?(ept_stats) or not is_nil(baseline && baseline.ept) do
+        {ept_stats, baseline && baseline.ept}
+      else
+        {c_stats, baseline && baseline.ept_c}
+      end
+
+    %{
+      consumed: compute_hourly_counter_deltas(stats, base)
+    }
+  end
+
+  defp any_stat_max?(stats_map) do
+    Enum.any?(Map.values(stats_map), fn s -> is_number(Map.get(s, :max)) end)
   end
 
   defp extract_register_stats(hour_map, key) do
@@ -590,6 +678,12 @@ defmodule Trivoltex.Energy.DailyOverview do
       imported_kwh: imported,
       net_direction: net_direction,
       net_magnitude_kwh: net_magnitude
+    }
+  end
+
+  defp compute_device_daily_summary(:generation, %{generated: generated_hrs}) do
+    %{
+      generated_kwh: sum_nullable_deltas(generated_hrs)
     }
   end
 
@@ -670,6 +764,20 @@ defmodule Trivoltex.Energy.DailyOverview do
               }
             ]
 
+          :generation ->
+            [
+              %{
+                id: "#{dev.id}:generated",
+                device_id: dev.id,
+                device_name: dev.name,
+                kind: "exported",
+                multi_bidir: false,
+                css_var: "--tv-export",
+                total_kwh: dev.summary.generated_kwh,
+                values: round_nullable_list(dev.hourly_deltas.generated)
+              }
+            ]
+
           :unidirectional ->
             [
               %{
@@ -716,7 +824,14 @@ defmodule Trivoltex.Energy.DailyOverview do
   defp to_utc_datetime_or_nil(nil), do: nil
   defp to_utc_datetime_or_nil(dt), do: to_utc_datetime!(dt)
 
-  defp empty_range_overview(range, local_today, bucket_spec, energy_granularity, slots) do
+  defp empty_range_overview(
+         range,
+         local_today,
+         bucket_spec,
+         energy_granularity,
+         slots,
+         excluded_active_count
+       ) do
     %{
       range: range,
       timezone: range.timezone,
@@ -726,6 +841,7 @@ defmodule Trivoltex.Energy.DailyOverview do
       bucket_spec: bucket_spec,
       energy_granularity: energy_granularity,
       last_reading_at: nil,
+      excluded_active_count: excluded_active_count,
       devices: [],
       power_chart: %{
         from_ms: DateTime.to_unix(range.from_utc, :millisecond),
@@ -746,7 +862,11 @@ defmodule Trivoltex.Energy.DailyOverview do
         granularity: Atom.to_string(energy_granularity),
         slots: slots,
         series: []
-      }
+      },
+      consumption_chart: AnalyticsCharts.empty_consumption_payload(range, bucket_spec),
+      gen_vs_con_chart: AnalyticsCharts.empty_generation_vs_consumption_payload(range),
+      generation_power_chart: AnalyticsCharts.empty_generation_power_payload(range, bucket_spec),
+      generation_device_count: 0
     }
   end
 
@@ -760,16 +880,19 @@ defmodule Trivoltex.Energy.DailyOverview do
           d.id,
           d.name,
           d.ref,
+          d.role,
+          d.include_in_overview,
           COUNT(r.id)::integer AS reading_count,
           COUNT(r.ept_g)::integer AS ept_g_count,
           COUNT(r.ept_c)::integer AS ept_c_count,
           COUNT(r.ept)::integer AS ept_count,
+          COUNT(COALESCE(r.epa_g, r.epb_g, r.epc_g))::integer AS phase_gen_count,
           MAX(r.inserted_at) AS last_reading_at
         FROM devices d
         INNER JOIN readings r ON r.device_id = d.id
         WHERE r.inserted_at >= $1
           AND r.inserted_at #{upper_op} $2
-        GROUP BY d.id, d.name, d.ref
+        GROUP BY d.id, d.name, d.ref, d.role, d.include_in_overview
         ORDER BY d.name ASC, d.ref ASC, d.id ASC
         """,
         [from_utc, to_utc]
@@ -779,21 +902,33 @@ defmodule Trivoltex.Energy.DailyOverview do
                         raw_id,
                         name,
                         ref,
+                        role_str,
+                        include_in_overview,
                         reading_count,
                         ept_g_count,
                         ept_c_count,
                         ept_count,
+                        phase_gen_count,
                         last_reading_at
                       ] ->
       id = decode_uuid!(raw_id)
-      mode = if ept_g_count > 0 or ept_c_count > 0, do: :bidirectional, else: :unidirectional
+
+      caps = %{
+        has_ept_g?: ept_g_count > 0,
+        has_ept_c?: ept_c_count > 0,
+        has_phase_gen?: phase_gen_count > 0
+      }
+
+      role = Device.resolve_role(role_str, caps)
 
       %{
         raw_id: raw_id,
         id: id,
         name: name,
         ref: ref,
-        mode: mode,
+        role: role,
+        include_in_overview: include_in_overview,
+        mode: Device.legacy_mode(role),
         reading_count: reading_count,
         has_ept_g?: ept_g_count > 0,
         has_ept_c?: ept_c_count > 0,
@@ -803,7 +938,7 @@ defmodule Trivoltex.Energy.DailyOverview do
     end)
   end
 
-  defp fetch_adaptive_power_series(from_utc, to_utc, %{mode: :raw}, end_exclusive?) do
+  defp fetch_adaptive_power_series(from_utc, to_utc, %{mode: :raw}, end_exclusive?, device_ids) do
     upper_op = if end_exclusive?, do: "<", else: "<="
 
     {:ok, %{rows: rows}} =
@@ -814,12 +949,13 @@ defmodule Trivoltex.Energy.DailyOverview do
           ((EXTRACT(EPOCH FROM (r.inserted_at AT TIME ZONE 'UTC'))::bigint) * 1000)::bigint AS t_ms,
           r.pt::double precision AS pt
         FROM readings r
-        WHERE r.inserted_at >= $1
+        WHERE r.device_id = ANY($3::uuid[])
+          AND r.inserted_at >= $1
           AND r.inserted_at #{upper_op} $2
           AND r.pt IS NOT NULL
         ORDER BY r.device_id, r.inserted_at ASC, r.id ASC
         """,
-        [from_utc, to_utc]
+        [from_utc, to_utc, device_ids]
       )
 
     rows
@@ -829,7 +965,8 @@ defmodule Trivoltex.Energy.DailyOverview do
          from_utc,
          to_utc,
          %{mode: :avg, bucket_seconds: bucket_seconds},
-         end_exclusive?
+         end_exclusive?,
+         device_ids
        ) do
     upper_op = if end_exclusive?, do: "<", else: "<="
 
@@ -841,13 +978,14 @@ defmodule Trivoltex.Energy.DailyOverview do
           (((FLOOR(EXTRACT(EPOCH FROM (r.inserted_at AT TIME ZONE 'UTC')) / $3::double precision)::bigint) * $3::bigint) * 1000)::bigint AS bucket_t_ms,
           AVG(r.pt)::double precision AS avg_pt
         FROM readings r
-        WHERE r.inserted_at >= $1
+        WHERE r.device_id = ANY($4::uuid[])
+          AND r.inserted_at >= $1
           AND r.inserted_at #{upper_op} $2
           AND r.pt IS NOT NULL
         GROUP BY r.device_id, bucket_t_ms
         ORDER BY bucket_t_ms ASC
         """,
-        [from_utc, to_utc, bucket_seconds]
+        [from_utc, to_utc, bucket_seconds, device_ids]
       )
 
     rows
@@ -907,7 +1045,7 @@ defmodule Trivoltex.Energy.DailyOverview do
     end)
   end
 
-  defp fetch_slot_counters(from_utc, to_utc, timezone, granularity, end_exclusive?) do
+  defp fetch_slot_counters(from_utc, to_utc, timezone, granularity, end_exclusive?, device_ids) do
     upper_op = if end_exclusive?, do: "<", else: "<="
     trunc_unit = if granularity == :hourly, do: "hour", else: "day"
 
@@ -924,12 +1062,13 @@ defmodule Trivoltex.Energy.DailyOverview do
           MAX(r.ept)::double precision AS max_ept,
           MIN(r.ept)::double precision AS min_ept
         FROM readings r
-        WHERE r.inserted_at >= $1
+        WHERE r.device_id = ANY($4::uuid[])
+          AND r.inserted_at >= $1
           AND r.inserted_at #{upper_op} $2
         GROUP BY r.device_id, slot_start_ms
         ORDER BY slot_start_ms ASC
         """,
-        [from_utc, to_utc, timezone]
+        [from_utc, to_utc, timezone, device_ids]
       )
 
     rows
@@ -974,11 +1113,35 @@ defmodule Trivoltex.Energy.DailyOverview do
     }
   end
 
-  defp compute_device_slot_deltas(:unidirectional, slot_keys, slot_map, baseline) do
+  defp compute_device_slot_deltas(:generation, slot_keys, slot_map, baseline) do
+    g_stats = extract_register_stats(slot_map, :ept_g)
     ept_stats = extract_register_stats(slot_map, :ept)
 
+    {stats, base} =
+      if any_stat_max?(g_stats) or not is_nil(baseline && baseline.ept_g) do
+        {g_stats, baseline && baseline.ept_g}
+      else
+        {ept_stats, baseline && baseline.ept}
+      end
+
     %{
-      consumed: compute_slot_counter_deltas(slot_keys, ept_stats, baseline && baseline.ept)
+      generated: compute_slot_counter_deltas(slot_keys, stats, base)
+    }
+  end
+
+  defp compute_device_slot_deltas(:unidirectional, slot_keys, slot_map, baseline) do
+    ept_stats = extract_register_stats(slot_map, :ept)
+    c_stats = extract_register_stats(slot_map, :ept_c)
+
+    {stats, base} =
+      if any_stat_max?(ept_stats) or not is_nil(baseline && baseline.ept) do
+        {ept_stats, baseline && baseline.ept}
+      else
+        {c_stats, baseline && baseline.ept_c}
+      end
+
+    %{
+      consumed: compute_slot_counter_deltas(slot_keys, stats, base)
     }
   end
 
@@ -1036,6 +1199,20 @@ defmodule Trivoltex.Energy.DailyOverview do
                 css_var: "--tv-warn",
                 total_kwh: dev.summary.imported_kwh,
                 values: round_nullable_list(dev.slot_deltas.imported)
+              }
+            ]
+
+          :generation ->
+            [
+              %{
+                id: "#{dev.id}:generated",
+                device_id: dev.id,
+                device_name: dev.name,
+                kind: "exported",
+                multi_bidir: false,
+                css_var: "--tv-export",
+                total_kwh: dev.summary.generated_kwh,
+                values: round_nullable_list(dev.slot_deltas.generated)
               }
             ]
 

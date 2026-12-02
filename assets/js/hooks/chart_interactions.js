@@ -96,6 +96,10 @@ export class LegendSelection {
     for (const tag of this.customSelected) {
       if (available.has(tag)) next.add(tag)
     }
+    if (this.customSelected.size > 0 && allTags.length > 0 && next.size === 0) {
+      this.customSelected = null
+      return new Set(allTags)
+    }
     return next
   }
 

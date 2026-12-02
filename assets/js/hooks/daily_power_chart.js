@@ -222,15 +222,27 @@ export const DailyPowerChart = {
           ? { startMs: detail.startMs, endMs: detail.endMs }
           : null
 
+      const syncedT = detail.t ?? detail.ms
+      const nextExtT =
+        nextBand === null && typeof syncedT === "number" ? syncedT : null
+
       const prevBand = this.externalHoverBand
-      const changed =
+      const bandChanged =
         (prevBand === null) !== (nextBand === null) ||
         (prevBand &&
           nextBand &&
           (prevBand.startMs !== nextBand.startMs || prevBand.endMs !== nextBand.endMs))
 
-      if (changed) {
+      const tChanged = this.externalHoverT !== nextExtT
+
+      if (bandChanged || tChanged) {
         this.externalHoverBand = nextBand
+        this.externalHoverT = nextExtT
+        if (nextExtT !== null) {
+          this.hoverT = nextExtT
+        } else if (nextBand === null && syncedT === null) {
+          this.hoverT = null
+        }
         this.draw()
       }
     }

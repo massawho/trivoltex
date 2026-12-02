@@ -14,6 +14,7 @@ defmodule Trivoltex.Energy do
 
   @readings_topic "readings:new"
   @settings_topic "settings:updated"
+  @devices_topic "devices:updated"
   @default_device_limit 50
   @default_reading_limit 360
 
@@ -26,6 +27,11 @@ defmodule Trivoltex.Energy do
   Returns the PubSub topic used for application settings updates.
   """
   def settings_topic, do: @settings_topic
+
+  @doc """
+  Returns the PubSub topic used for device configuration updates.
+  """
+  def devices_topic, do: @devices_topic
 
   @doc """
   Subscribes the calling process to real-time reading broadcasts.
@@ -53,6 +59,20 @@ defmodule Trivoltex.Energy do
   """
   def unsubscribe_settings do
     Phoenix.PubSub.unsubscribe(Trivoltex.PubSub, @settings_topic)
+  end
+
+  @doc """
+  Subscribes the calling process to device configuration updates.
+  """
+  def subscribe_devices do
+    Phoenix.PubSub.subscribe(Trivoltex.PubSub, @devices_topic)
+  end
+
+  @doc """
+  Unsubscribes the calling process from device configuration updates.
+  """
+  def unsubscribe_devices do
+    Phoenix.PubSub.unsubscribe(Trivoltex.PubSub, @devices_topic)
   end
 
   @doc """
@@ -124,6 +144,14 @@ defmodule Trivoltex.Energy do
   """
   def range_overview(%TimeRange{} = range, opts \\ []) do
     Trivoltex.Energy.DailyOverview.load_range(range, opts)
+  end
+
+  @doc """
+  Loads aligned generation vs. consumption energy delta (`kWh`) time-series
+  for a `%TimeRange{}`, either fleet-wide or scoped to a single `:device_id`.
+  """
+  def generation_vs_consumption(%TimeRange{} = range, opts \\ []) do
+    Trivoltex.Energy.AnalyticsCharts.load_generation_vs_consumption(range, opts)
   end
 
   @doc """
@@ -237,6 +265,7 @@ defmodule Trivoltex.Energy do
     %Device{}
     |> Device.changeset(attrs)
     |> Repo.insert()
+    |> broadcast_device_change()
   end
 
   @doc """
@@ -255,6 +284,7 @@ defmodule Trivoltex.Energy do
     device
     |> Device.changeset(attrs)
     |> Repo.update()
+    |> broadcast_device_change()
   end
 
   @doc """
@@ -270,8 +300,17 @@ defmodule Trivoltex.Energy do
 
   """
   def delete_device(%Device{} = device) do
-    Repo.delete(device)
+    device
+    |> Repo.delete()
+    |> broadcast_device_change()
   end
+
+  defp broadcast_device_change({:ok, %Device{} = device}) do
+    Phoenix.PubSub.broadcast(Trivoltex.PubSub, @devices_topic, {:device_updated, device})
+    {:ok, device}
+  end
+
+  defp broadcast_device_change(other), do: other
 
   @doc """
   Returns an `%Ecto.Changeset{}` for tracking device changes.
@@ -361,7 +400,7 @@ defmodule Trivoltex.Energy do
     raw_device_id = Ecto.UUID.dump!(device_id)
     upper_op = if end_exclusive?, do: "<", else: "<="
 
-    rows =
+    {rows, mode} =
       case spec.mode do
         :raw ->
           raw_limit = Keyword.get(opts, :raw_limit, 3_600)
@@ -375,6 +414,7 @@ defmodule Trivoltex.Energy do
                 r.pa::double precision,
                 r.pb::double precision,
                 r.pc::double precision,
+                r.qt::double precision,
                 r.uarms::double precision,
                 r.ubrms::double precision,
                 r.ucrms::double precision,
@@ -385,13 +425,22 @@ defmodule Trivoltex.Energy do
                 r.pfa::double precision,
                 r.pfb::double precision,
                 r.pfc::double precision,
-                r.pft::double precision
+                r.pft::double precision,
+                (r.ept_g IS NOT NULL) AS has_ept_g,
+                (r.ept_c IS NOT NULL) AS has_ept_c,
+                (r.ept IS NOT NULL) AS has_ept,
+                (r.epa_g IS NOT NULL OR r.epb_g IS NOT NULL OR r.epc_g IS NOT NULL) AS has_phase_gen,
+                (r.epa_c IS NOT NULL OR r.epb_c IS NOT NULL OR r.epc_c IS NOT NULL OR r.epa IS NOT NULL OR r.epb IS NOT NULL OR r.epc IS NOT NULL) AS has_phase_con
               FROM (
                 SELECT
-                  id, inserted_at, pt, pa, pb, pc,
+                  id, inserted_at, pt, pa, pb, pc, qt,
                   uarms, ubrms, ucrms,
                   iarms, ibrms, icrms, itrms,
-                  pfa, pfb, pfc, pft
+                  pfa, pfb, pfc, pft,
+                  ept_g, ept_c, ept,
+                  epa_g, epb_g, epc_g,
+                  epa_c, epb_c, epc_c,
+                  epa, epb, epc
                 FROM readings
                 WHERE device_id = $1::uuid
                   AND inserted_at >= $2
@@ -404,7 +453,7 @@ defmodule Trivoltex.Energy do
               [raw_device_id, from_utc, to_utc, raw_limit]
             )
 
-          raw_rows
+          {raw_rows, :raw}
 
         :avg ->
           {:ok, %{rows: bucket_rows}} =
@@ -416,6 +465,7 @@ defmodule Trivoltex.Energy do
                 AVG(r.pa)::double precision AS pa,
                 AVG(r.pb)::double precision AS pb,
                 AVG(r.pc)::double precision AS pc,
+                AVG(r.qt)::double precision AS qt,
                 AVG(r.uarms)::double precision AS uarms,
                 AVG(r.ubrms)::double precision AS ubrms,
                 AVG(r.ucrms)::double precision AS ucrms,
@@ -426,7 +476,15 @@ defmodule Trivoltex.Energy do
                 AVG(r.pfa)::double precision AS pfa,
                 AVG(r.pfb)::double precision AS pfb,
                 AVG(r.pfc)::double precision AS pfc,
-                AVG(r.pft)::double precision AS pft
+                AVG(r.pft)::double precision AS pft,
+                AVG(GREATEST(-r.pt, 0.0)) FILTER (WHERE r.pt IS NOT NULL)::double precision AS pt_gen,
+                AVG(ABS(r.pt)) FILTER (WHERE r.pt IS NOT NULL)::double precision AS pt_abs,
+                AVG(r.qt) FILTER (WHERE r.pt < 0 AND r.qt IS NOT NULL)::double precision AS qt_gen,
+                BOOL_OR(r.ept_g IS NOT NULL) AS has_ept_g,
+                BOOL_OR(r.ept_c IS NOT NULL) AS has_ept_c,
+                BOOL_OR(r.ept IS NOT NULL) AS has_ept,
+                BOOL_OR(r.epa_g IS NOT NULL OR r.epb_g IS NOT NULL OR r.epc_g IS NOT NULL) AS has_phase_gen,
+                BOOL_OR(r.epa_c IS NOT NULL OR r.epb_c IS NOT NULL OR r.epc_c IS NOT NULL OR r.epa IS NOT NULL OR r.epb IS NOT NULL OR r.epc IS NOT NULL) AS has_phase_con
               FROM readings r
               WHERE r.device_id = $1::uuid
                 AND r.inserted_at >= $2
@@ -437,34 +495,97 @@ defmodule Trivoltex.Energy do
               [raw_device_id, from_utc, to_utc, spec.bucket_seconds]
             )
 
-          bucket_rows
+          {bucket_rows, :avg}
       end
 
-    points =
-      Enum.map(rows, fn [
-                          t_ms,
-                          pt,
-                          pa,
-                          pb,
-                          pc,
-                          uarms,
-                          ubrms,
-                          ucrms,
-                          iarms,
-                          ibrms,
-                          icrms,
-                          itrms,
-                          pfa,
-                          pfb,
-                          pfc,
-                          pft
-                        ] ->
-        %{
-          t: to_int!(t_ms),
+    init_caps = %{
+      has_ept_g?: false,
+      has_ept_c?: false,
+      has_ept?: false,
+      has_phase_gen?: false,
+      has_phase_con?: false
+    }
+
+    {points_rev, gen_points_rev, caps} =
+      Enum.reduce(rows, {[], [], init_caps}, fn row, {pts_acc, gen_acc, caps_acc} ->
+        {t_ms, pt, pa, pb, pc, qt, uarms, ubrms, ucrms, iarms, ibrms, icrms, itrms, pfa, pfb, pfc,
+         pft, pt_gen, pt_abs, qt_gen, has_g, has_c, has_ept, has_pg, has_pc} =
+          case mode do
+            :raw ->
+              [
+                t_ms,
+                pt,
+                pa,
+                pb,
+                pc,
+                qt,
+                uarms,
+                ubrms,
+                ucrms,
+                iarms,
+                ibrms,
+                icrms,
+                itrms,
+                pfa,
+                pfb,
+                pfc,
+                pft,
+                has_g,
+                has_c,
+                has_ept,
+                has_pg,
+                has_pc
+              ] = row
+
+              pt_gen = if is_number(pt), do: max(-pt * 1.0, 0.0), else: nil
+              pt_abs = if is_number(pt), do: abs(pt * 1.0), else: nil
+              qt_gen = if is_number(pt) and pt < 0 and is_number(qt), do: qt * 1.0, else: nil
+
+              {t_ms, pt, pa, pb, pc, qt, uarms, ubrms, ucrms, iarms, ibrms, icrms, itrms, pfa,
+               pfb, pfc, pft, pt_gen, pt_abs, qt_gen, has_g, has_c, has_ept, has_pg, has_pc}
+
+            :avg ->
+              [
+                t_ms,
+                pt,
+                pa,
+                pb,
+                pc,
+                qt,
+                uarms,
+                ubrms,
+                ucrms,
+                iarms,
+                ibrms,
+                icrms,
+                itrms,
+                pfa,
+                pfb,
+                pfc,
+                pft,
+                pt_gen,
+                pt_abs,
+                qt_gen,
+                has_g,
+                has_c,
+                has_ept,
+                has_pg,
+                has_pc
+              ] = row
+
+              {t_ms, pt, pa, pb, pc, qt, uarms, ubrms, ucrms, iarms, ibrms, icrms, itrms, pfa,
+               pfb, pfc, pft, pt_gen, pt_abs, qt_gen, has_g, has_c, has_ept, has_pg, has_pc}
+          end
+
+        t = to_int!(t_ms)
+
+        point = %{
+          t: t,
           pt: round_nullable_float(pt),
           pa: round_nullable_float(pa),
           pb: round_nullable_float(pb),
           pc: round_nullable_float(pc),
+          qt: round_nullable_float(qt),
           uarms: round_nullable_float(uarms),
           ubrms: round_nullable_float(ubrms),
           ucrms: round_nullable_float(ucrms),
@@ -477,9 +598,32 @@ defmodule Trivoltex.Energy do
           pfc: round_nullable_pf(pfc),
           pft: round_nullable_pf(pft)
         }
+
+        gen_point = [
+          t,
+          round_nullable_float(pt_gen),
+          round_nullable_float(pt_abs),
+          round_nullable_float(qt_gen),
+          round_nullable_float(qt)
+        ]
+
+        next_caps = %{
+          has_ept_g?: caps_acc.has_ept_g? or has_g == true,
+          has_ept_c?: caps_acc.has_ept_c? or has_c == true,
+          has_ept?: caps_acc.has_ept? or has_ept == true,
+          has_phase_gen?: caps_acc.has_phase_gen? or has_pg == true,
+          has_phase_con?: caps_acc.has_phase_con? or has_pc == true
+        }
+
+        {[point | pts_acc], [gen_point | gen_acc], next_caps}
       end)
 
-    %{bucket_spec: spec, points: points}
+    %{
+      bucket_spec: spec,
+      points: Enum.reverse(points_rev),
+      generation_points: Enum.reverse(gen_points_rev),
+      capabilities: caps
+    }
   end
 
   defp to_int!(val) when is_integer(val), do: val

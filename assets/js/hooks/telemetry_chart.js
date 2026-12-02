@@ -327,9 +327,14 @@ export const TelemetryChart = {
     this.handleEvent("telemetry:series", (payload) => {
       if (!payload) return
       const nextDeviceId = payload.device_id || null
-      if (nextDeviceId !== this.deviceId) {
+      if (payload.reset_legend || nextDeviceId !== this.deviceId) {
         this.legendSelection.reset()
       }
+      const prevHoverT =
+        payload.live_refresh && this.hoverIndex !== null && this.points[this.hoverIndex]
+          ? this.points[this.hoverIndex].t
+          : null
+
       this.deviceId = nextDeviceId
       if (typeof payload.from_ms === "number") this.fromMs = payload.from_ms
       if (typeof payload.to_ms === "number") this.toMs = payload.to_ms
@@ -339,8 +344,14 @@ export const TelemetryChart = {
       if (payload.timezone) this.timezone = payload.timezone
       this.windowSeconds = Number(payload.window_seconds || this.windowSeconds)
       this.points = Array.isArray(payload.points) ? payload.points.slice(-MAX_BUFFER_POINTS) : []
-      this.hoverIndex = null
-      if (this.brush) this.brush.cancel()
+
+      if (prevHoverT !== null && this.points.length > 0) {
+        this.hoverIndex = this.findNearestPointIndex(prevHoverT)
+      } else {
+        this.hoverIndex = null
+      }
+
+      if (!payload.live_refresh && this.brush) this.brush.cancel()
       this.syncLegend()
       this.draw()
     })
@@ -380,7 +391,8 @@ export const TelemetryChart = {
       if (this.deviceId && detail.deviceId && detail.deviceId !== this.deviceId) return
       if (this.brush && this.brush.isDragging()) return
 
-      if (detail.t === null || detail.t === undefined || this.points.length === 0) {
+      const syncedT = detail.t ?? detail.ms
+      if (syncedT === null || syncedT === undefined || this.points.length === 0) {
         if (this.hoverIndex !== null) {
           this.hoverIndex = null
           this.tooltipEl.classList.add("hidden")
@@ -389,7 +401,7 @@ export const TelemetryChart = {
         return
       }
 
-      const bestIdx = this.findNearestPointIndex(detail.t)
+      const bestIdx = this.findNearestPointIndex(syncedT)
       if (this.hoverIndex !== bestIdx) {
         this.hoverIndex = bestIdx
         this.draw()
