@@ -1,9 +1,14 @@
 defmodule TrivoltexWeb.DashboardLive do
   use TrivoltexWeb, :live_view
 
+  import TrivoltexWeb.ChartInspectorComponents
+  import TrivoltexWeb.EnergyChartComponents
   import TrivoltexWeb.TimeRangeComponents
 
   alias Trivoltex.Energy
+  alias Trivoltex.Energy.AnalyticsCharts
+  alias Trivoltex.Energy.CsvExport
+  alias Trivoltex.Energy.Device
   alias Trivoltex.Energy.PeriodRollups
   alias Trivoltex.Energy.Reading
   alias Trivoltex.Energy.Settings
@@ -12,6 +17,7 @@ defmodule TrivoltexWeb.DashboardLive do
 
   @switcher_page_size 50
   @default_preset "1h"
+  @default_live_debounce_ms 3_000
   @secondary_metrics ~w(voltage current pf)
 
   @impl true
@@ -19,6 +25,7 @@ defmodule TrivoltexWeb.DashboardLive do
     if connected?(socket) do
       Energy.subscribe_readings()
       Energy.subscribe_settings()
+      Energy.subscribe_devices()
     end
 
     devices = Energy.search_devices("", limit: @switcher_page_size)
@@ -45,6 +52,21 @@ defmodule TrivoltexWeb.DashboardLive do
       |> assign(:latest_reading, nil)
       |> assign(:device_has_any_readings?, false)
       |> assign(:chart_points, [])
+      |> assign(:resolved_role, :consumption)
+      |> assign(
+        :gen_vs_con_chart,
+        AnalyticsCharts.empty_generation_vs_consumption_payload(initial_range)
+      )
+      |> assign(
+        :generation_power_chart,
+        AnalyticsCharts.empty_generation_power_payload(
+          initial_range,
+          TimeRange.bucket_spec(initial_range)
+        )
+      )
+      |> assign(:show_energy_chart?, false)
+      |> assign(:show_generation_power?, false)
+      |> assign(:live_refresh_timer_ref, nil)
       |> assign(:has_series_loaded?, false)
       |> assign(:stream_connected?, connected?(socket))
       |> assign(:device_switcher_open, false)
@@ -55,6 +77,8 @@ defmodule TrivoltexWeb.DashboardLive do
       |> assign(:switcher_total_count, total_devices)
       |> assign(:fleet_total_count, total_devices)
       |> assign(:diagnostics_open, false)
+      |> assign(:inspected_chart, nil)
+      |> assign(:inspector_tab, "variables")
       |> assign(:stream_paused?, false)
       |> assign(:buffered_readings_count, 0)
       |> assign(:show_inactive_phases, false)
@@ -112,7 +136,12 @@ defmodule TrivoltexWeb.DashboardLive do
       |> assign(:device_switcher_open, false)
       |> assign(:page_title, page_title_for(selected_device))
       |> maybe_reset_stream_state(reloading_series?, device_changed?)
-      |> maybe_load_device_telemetry(selected_device, time_range, reloading_series?)
+      |> maybe_load_device_telemetry(
+        selected_device,
+        time_range,
+        reloading_series?,
+        device_changed?
+      )
       |> maybe_close_empty_diagnostics()
       |> maybe_sync_url(selected_device, time_range, needs_url_sync?)
 
@@ -133,6 +162,7 @@ defmodule TrivoltexWeb.DashboardLive do
       if next_open do
         socket
         |> assign(:diagnostics_open, false)
+        |> assign(:inspected_chart, nil)
         |> assign(:range_picker_open, false)
         |> refresh_device_stream(socket.assigns.device_search, @switcher_page_size)
         |> assign(:device_switcher_open, true)
@@ -171,10 +201,11 @@ defmodule TrivoltexWeb.DashboardLive do
 
       socket =
         socket
+        |> cancel_live_refresh_timer()
         |> assign(:timezone, next_tz)
         |> assign(:time_range, next_range)
         |> assign(:range_form, range_form_for(next_range))
-        |> maybe_load_device_telemetry(socket.assigns.selected_device, next_range, true)
+        |> maybe_load_device_telemetry(socket.assigns.selected_device, next_range, true, false)
 
       {:noreply, socket}
     else
@@ -243,6 +274,28 @@ defmodule TrivoltexWeb.DashboardLive do
     end
   end
 
+  def handle_event("shift_range", %{"dir" => dir}, socket) when dir in ["prev", "next"] do
+    direction = if dir == "prev", do: :prev, else: :next
+    next_range = TimeRange.shift(socket.assigns.time_range, direction, today_full_day?: false)
+
+    case socket.assigns.selected_device do
+      nil ->
+        {:noreply,
+         socket
+         |> assign(:time_range, next_range)
+         |> assign(:range_picker_open, false)
+         |> assign(:range_error, nil)
+         |> assign(:range_form, range_form_for(next_range))}
+
+      device ->
+        {:noreply,
+         socket
+         |> assign(:range_picker_open, false)
+         |> assign(:range_error, nil)
+         |> push_patch(to: dashboard_path(device.id, next_range))}
+    end
+  end
+
   def handle_event("toggle_range_picker", _params, socket) do
     next_open = not socket.assigns.range_picker_open
 
@@ -251,6 +304,7 @@ defmodule TrivoltexWeb.DashboardLive do
         socket
         |> assign(:device_switcher_open, false)
         |> assign(:diagnostics_open, false)
+        |> assign(:inspected_chart, nil)
         |> assign(:range_error, nil)
         |> assign(:range_form, range_form_for(socket.assigns.time_range))
         |> assign(:range_picker_open, true)
@@ -314,6 +368,7 @@ defmodule TrivoltexWeb.DashboardLive do
     socket =
       socket
       |> assign(:diagnostics_open, next_open)
+      |> assign(:inspected_chart, if(next_open, do: nil, else: socket.assigns.inspected_chart))
       |> assign(
         :device_switcher_open,
         if(next_open, do: false, else: socket.assigns.device_switcher_open)
@@ -328,6 +383,33 @@ defmodule TrivoltexWeb.DashboardLive do
 
   def handle_event("close_diagnostics", _params, socket) do
     {:noreply, assign(socket, :diagnostics_open, false)}
+  end
+
+  def handle_event("open_chart_inspector", %{"chart" => chart_id}, socket) do
+    if socket.assigns.inspected_chart == chart_id do
+      {:noreply, assign(socket, :inspected_chart, nil)}
+    else
+      {:noreply,
+       socket
+       |> assign(:diagnostics_open, false)
+       |> assign(:device_switcher_open, false)
+       |> assign(:range_picker_open, false)
+       |> assign(:inspected_chart, chart_id)
+       |> assign(:inspector_tab, "variables")}
+    end
+  end
+
+  def handle_event("close_chart_inspector", _params, socket) do
+    {:noreply, assign(socket, :inspected_chart, nil)}
+  end
+
+  def handle_event("select_inspector_tab", %{"tab" => tab}, socket)
+      when tab in ["variables", "samples"] do
+    {:noreply, assign(socket, :inspector_tab, tab)}
+  end
+
+  def handle_event("select_inspector_tab", _params, socket) do
+    {:noreply, socket}
   end
 
   def handle_event("toggle_stream_pause", _params, socket) do
@@ -345,16 +427,18 @@ defmodule TrivoltexWeb.DashboardLive do
 
         socket =
           socket
+          |> cancel_live_refresh_timer()
           |> assign(:stream_paused?, false)
           |> assign(:buffered_readings_count, 0)
           |> assign(:time_range, fresh_range)
-          |> maybe_load_device_telemetry(socket.assigns.selected_device, fresh_range, true)
+          |> maybe_load_device_telemetry(socket.assigns.selected_device, fresh_range, true, false)
           |> maybe_close_empty_diagnostics()
 
         {:noreply, socket}
       else
         {:noreply,
          socket
+         |> cancel_live_refresh_timer()
          |> assign(:stream_paused?, true)
          |> assign(:buffered_readings_count, 0)}
       end
@@ -406,9 +490,65 @@ defmodule TrivoltexWeb.DashboardLive do
     {:noreply, socket}
   end
 
+  def handle_info({:device_updated, %Device{id: id} = updated}, socket) do
+    case socket.assigns.selected_device do
+      %{id: ^id} ->
+        fresh_device = Energy.get_device(id) || updated
+
+        socket =
+          socket
+          |> assign(:selected_device, fresh_device)
+          |> assign(:page_title, page_title_for(fresh_device))
+          |> maybe_load_device_telemetry(fresh_device, socket.assigns.time_range, true, false)
+
+        {:noreply, socket}
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_info(:flush_live_refresh, socket) do
+    socket = assign(socket, :live_refresh_timer_ref, nil)
+    device = socket.assigns.selected_device
+
+    cond do
+      is_nil(device) or socket.assigns.time_range.pinned? or socket.assigns.stream_paused? ->
+        {:noreply, socket}
+
+      true ->
+        fresh_range = refresh_live_range(socket.assigns.time_range)
+        fresh_spec = TimeRange.bucket_spec(fresh_range)
+
+        if fresh_spec.mode == :raw and socket.assigns.bucket_spec.mode == :raw do
+          socket =
+            if socket.assigns.show_energy_chart? do
+              gen_vs_con_chart =
+                Energy.generation_vs_consumption(fresh_range, device_id: device.id)
+
+              socket
+              |> assign(:time_range, fresh_range)
+              |> assign(:gen_vs_con_chart, gen_vs_con_chart)
+              |> push_event("gen_vs_con:update", %{
+                target_id: "device-gen-vs-con-chart",
+                payload: gen_vs_con_chart,
+                reset_legend: false,
+                live_refresh: true
+              })
+            else
+              socket
+            end
+
+          {:noreply, socket}
+        else
+          {:noreply, refresh_bucketed_live_telemetry(socket, device, fresh_range)}
+        end
+    end
+  end
+
   def handle_info({:new_reading, %Reading{} = reading}, socket) do
     case socket.assigns.selected_device do
-      %{id: device_id} when device_id == reading.device_id ->
+      %{id: device_id} = device when device_id == reading.device_id ->
         cond do
           socket.assigns.time_range.pinned? ->
             {:noreply, assign(socket, :device_has_any_readings?, true)}
@@ -428,14 +568,61 @@ defmodule TrivoltexWeb.DashboardLive do
                 billing_cycle_day: socket.assigns.settings.billing_cycle_day
               )
 
+            reading_caps = reading_capabilities(reading)
+            resolved_role = Device.resolve_role(device, reading_caps)
+
+            next_show_gen_power? =
+              socket.assigns.show_generation_power? or
+                resolved_role in [:bidirectional, :generation]
+
+            next_show_energy? =
+              socket.assigns.show_energy_chart? or
+                resolved_role in [:bidirectional, :generation] or
+                reading_caps.has_phase_con?
+
+            newly_mounted? =
+              (next_show_energy? and not socket.assigns.show_energy_chart?) or
+                (next_show_gen_power? and not socket.assigns.show_generation_power?)
+
             socket =
               socket
               |> assign(:latest_reading, reading)
               |> assign(:device_has_any_readings?, true)
               |> assign(:period_rollups, rollups)
+              |> assign(:resolved_role, resolved_role)
+              |> assign(:show_energy_chart?, next_show_energy?)
+              |> assign(:show_generation_power?, next_show_gen_power?)
               |> assign_telemetry_projections(reading)
               |> maybe_close_empty_diagnostics()
-              |> push_event("telemetry:append", %{device_id: device_id, point: point})
+
+            socket =
+              if socket.assigns.bucket_spec.mode == :raw do
+                window_seconds = TimeRange.span_seconds(socket.assigns.time_range)
+
+                socket =
+                  push_event(socket, "telemetry:append", %{device_id: device_id, point: point})
+
+                socket =
+                  if next_show_gen_power? do
+                    {active_w, reactive_var} = live_generation_sample(resolved_role, reading)
+
+                    push_event(socket, "generation_power:append", %{
+                      target_id: "device-generation-power-chart",
+                      point: [point.t, active_w, reactive_var],
+                      window_seconds: window_seconds
+                    })
+                  else
+                    socket
+                  end
+
+                if next_show_energy? or newly_mounted? do
+                  schedule_debounced_refresh(socket)
+                else
+                  socket
+                end
+              else
+                schedule_debounced_refresh(socket)
+              end
 
             {:noreply, socket}
         end
@@ -450,11 +637,14 @@ defmodule TrivoltexWeb.DashboardLive do
   defp maybe_reset_stream_state(socket, true, device_changed?) do
     socket =
       socket
+      |> cancel_live_refresh_timer()
       |> assign(:stream_paused?, false)
       |> assign(:buffered_readings_count, 0)
 
     if device_changed? do
-      assign(socket, :diagnostics_open, false)
+      socket
+      |> assign(:diagnostics_open, false)
+      |> assign(:inspected_chart, nil)
     else
       socket
     end
@@ -488,20 +678,40 @@ defmodule TrivoltexWeb.DashboardLive do
     end
   end
 
-  defp maybe_load_device_telemetry(socket, nil, time_range, _reloading?) do
+  defp maybe_load_device_telemetry(socket, nil, time_range, _reloading?, _device_changed?) do
+    bucket_spec = TimeRange.bucket_spec(time_range)
+
     socket
     |> assign(:latest_reading, nil)
     |> assign(:device_has_any_readings?, false)
     |> assign(:period_rollups, PeriodRollups.empty())
-    |> assign(:bucket_spec, TimeRange.bucket_spec(time_range))
+    |> assign(:bucket_spec, bucket_spec)
     |> assign(:chart_points, [])
+    |> assign(:resolved_role, :consumption)
+    |> assign(
+      :gen_vs_con_chart,
+      AnalyticsCharts.empty_generation_vs_consumption_payload(time_range)
+    )
+    |> assign(
+      :generation_power_chart,
+      AnalyticsCharts.empty_generation_power_payload(time_range, bucket_spec)
+    )
+    |> assign(:show_energy_chart?, false)
+    |> assign(:show_generation_power?, false)
     |> assign(:has_series_loaded?, true)
     |> assign_telemetry_projections(nil)
   end
 
-  defp maybe_load_device_telemetry(socket, _device, _time_range, false), do: socket
+  defp maybe_load_device_telemetry(socket, _device, _time_range, false, _device_changed?),
+    do: socket
 
-  defp maybe_load_device_telemetry(socket, device, %TimeRange{} = time_range, true) do
+  defp maybe_load_device_telemetry(
+         socket,
+         device,
+         %TimeRange{} = time_range,
+         true,
+         device_changed?
+       ) do
     has_any? = Energy.device_has_readings?(device.id)
 
     latest =
@@ -515,7 +725,12 @@ defmodule TrivoltexWeb.DashboardLive do
         Energy.latest_reading_for_device(device.id)
       end
 
-    %{bucket_spec: bucket_spec, points: points} =
+    %{
+      bucket_spec: bucket_spec,
+      points: points,
+      generation_points: generation_points,
+      capabilities: range_caps
+    } =
       Energy.list_telemetry_series(device.id, time_range.from_utc, time_range.to_utc,
         end_exclusive?: time_range.end_exclusive?
       )
@@ -526,6 +741,31 @@ defmodule TrivoltexWeb.DashboardLive do
         billing_cycle_day: socket.assigns.settings.billing_cycle_day
       )
 
+    merged_caps = merge_capabilities(range_caps, reading_capabilities(latest))
+    resolved_role = Device.resolve_role(device, merged_caps)
+    show_generation_power? = resolved_role in [:bidirectional, :generation]
+    show_energy_chart? = show_generation_power? or merged_caps.has_phase_con?
+
+    gen_vs_con_chart =
+      if show_energy_chart? do
+        Energy.generation_vs_consumption(time_range, device_id: device.id)
+      else
+        AnalyticsCharts.empty_generation_vs_consumption_payload(time_range)
+      end
+
+    generation_power_chart =
+      if show_generation_power? do
+        AnalyticsCharts.build_generation_power_from_points(
+          generation_points,
+          time_range,
+          bucket_spec,
+          device_count: 1,
+          role: resolved_role
+        )
+      else
+        AnalyticsCharts.empty_generation_power_payload(time_range, bucket_spec, device_count: 0)
+      end
+
     socket =
       socket
       |> assign(:latest_reading, latest)
@@ -533,25 +773,227 @@ defmodule TrivoltexWeb.DashboardLive do
       |> assign(:period_rollups, rollups)
       |> assign(:bucket_spec, bucket_spec)
       |> assign(:chart_points, points)
+      |> assign(:resolved_role, resolved_role)
+      |> assign(:gen_vs_con_chart, gen_vs_con_chart)
+      |> assign(:generation_power_chart, generation_power_chart)
+      |> assign(:show_energy_chart?, show_energy_chart?)
+      |> assign(:show_generation_power?, show_generation_power?)
       |> assign(:has_series_loaded?, true)
       |> assign_telemetry_projections(latest)
 
     if connected?(socket) do
-      push_event(socket, "telemetry:series", %{
-        device_id: device.id,
-        from_ms: DateTime.to_unix(time_range.from_utc, :millisecond),
-        to_ms: DateTime.to_unix(time_range.to_utc, :millisecond),
-        window_seconds: TimeRange.span_seconds(time_range),
-        pinned: time_range.pinned?,
-        preset: time_range.preset,
-        bucket_seconds: bucket_spec.bucket_seconds,
-        bucket_label: bucket_spec.label,
-        timezone: time_range.timezone,
-        points: points
-      })
+      socket =
+        push_event(socket, "telemetry:series", %{
+          device_id: device.id,
+          from_ms: DateTime.to_unix(time_range.from_utc, :millisecond),
+          to_ms: DateTime.to_unix(time_range.to_utc, :millisecond),
+          window_seconds: TimeRange.span_seconds(time_range),
+          pinned: time_range.pinned?,
+          preset: time_range.preset,
+          bucket_seconds: bucket_spec.bucket_seconds,
+          bucket_label: bucket_spec.label,
+          timezone: time_range.timezone,
+          reset_legend: device_changed?,
+          points: points
+        })
+
+      socket =
+        if show_energy_chart? do
+          push_event(socket, "gen_vs_con:update", %{
+            target_id: "device-gen-vs-con-chart",
+            payload: gen_vs_con_chart,
+            reset_legend: device_changed?
+          })
+        else
+          socket
+        end
+
+      if show_generation_power? do
+        push_event(socket, "generation_power:update", %{
+          target_id: "device-generation-power-chart",
+          payload: generation_power_chart,
+          reset_legend: device_changed?
+        })
+      else
+        socket
+      end
     else
       socket
     end
+  end
+
+  defp refresh_bucketed_live_telemetry(socket, device, %TimeRange{} = fresh_range) do
+    %{
+      bucket_spec: bucket_spec,
+      points: points,
+      generation_points: generation_points,
+      capabilities: range_caps
+    } =
+      Energy.list_telemetry_series(device.id, fresh_range.from_utc, fresh_range.to_utc,
+        end_exclusive?: fresh_range.end_exclusive?
+      )
+
+    merged_caps =
+      merge_capabilities(range_caps, reading_capabilities(socket.assigns.latest_reading))
+
+    resolved_role = Device.resolve_role(device, merged_caps)
+
+    show_generation_power? =
+      socket.assigns.show_generation_power? or resolved_role in [:bidirectional, :generation]
+
+    show_energy_chart? =
+      socket.assigns.show_energy_chart? or show_generation_power? or merged_caps.has_phase_con?
+
+    gen_vs_con_chart =
+      if show_energy_chart? do
+        Energy.generation_vs_consumption(fresh_range, device_id: device.id)
+      else
+        socket.assigns.gen_vs_con_chart
+      end
+
+    generation_power_chart =
+      if show_generation_power? do
+        AnalyticsCharts.build_generation_power_from_points(
+          generation_points,
+          fresh_range,
+          bucket_spec,
+          device_count: 1,
+          role: resolved_role
+        )
+      else
+        socket.assigns.generation_power_chart
+      end
+
+    socket =
+      socket
+      |> assign(:time_range, fresh_range)
+      |> assign(:bucket_spec, bucket_spec)
+      |> assign(:chart_points, points)
+      |> assign(:resolved_role, resolved_role)
+      |> assign(:gen_vs_con_chart, gen_vs_con_chart)
+      |> assign(:generation_power_chart, generation_power_chart)
+      |> assign(:show_energy_chart?, show_energy_chart?)
+      |> assign(:show_generation_power?, show_generation_power?)
+
+    if connected?(socket) do
+      socket =
+        push_event(socket, "telemetry:series", %{
+          device_id: device.id,
+          from_ms: DateTime.to_unix(fresh_range.from_utc, :millisecond),
+          to_ms: DateTime.to_unix(fresh_range.to_utc, :millisecond),
+          window_seconds: TimeRange.span_seconds(fresh_range),
+          pinned: fresh_range.pinned?,
+          preset: fresh_range.preset,
+          bucket_seconds: bucket_spec.bucket_seconds,
+          bucket_label: bucket_spec.label,
+          timezone: fresh_range.timezone,
+          reset_legend: false,
+          live_refresh: true,
+          points: points
+        })
+
+      socket =
+        if show_energy_chart? do
+          push_event(socket, "gen_vs_con:update", %{
+            target_id: "device-gen-vs-con-chart",
+            payload: gen_vs_con_chart,
+            reset_legend: false,
+            live_refresh: true
+          })
+        else
+          socket
+        end
+
+      if show_generation_power? do
+        push_event(socket, "generation_power:update", %{
+          target_id: "device-generation-power-chart",
+          payload: generation_power_chart,
+          reset_legend: false,
+          live_refresh: true
+        })
+      else
+        socket
+      end
+    else
+      socket
+    end
+  end
+
+  defp schedule_debounced_refresh(%{assigns: %{live_refresh_timer_ref: ref}} = socket)
+       when is_reference(ref),
+       do: socket
+
+  defp schedule_debounced_refresh(socket) do
+    delay =
+      Application.get_env(:trivoltex, :dashboard_live_debounce_ms, @default_live_debounce_ms)
+
+    ref = Process.send_after(self(), :flush_live_refresh, delay)
+    assign(socket, :live_refresh_timer_ref, ref)
+  end
+
+  defp cancel_live_refresh_timer(%{assigns: %{live_refresh_timer_ref: ref}} = socket)
+       when is_reference(ref) do
+    Process.cancel_timer(ref)
+    assign(socket, :live_refresh_timer_ref, nil)
+  end
+
+  defp cancel_live_refresh_timer(socket), do: socket
+
+  defp refresh_live_range(%TimeRange{mode: :preset, preset: preset, timezone: tz}) do
+    TimeRange.build_preset(preset, tz, DateTime.utc_now(), false)
+  end
+
+  defp refresh_live_range(%TimeRange{mode: :date, date: date, timezone: tz}) do
+    TimeRange.build_date(date, tz, DateTime.utc_now(), false)
+  end
+
+  defp refresh_live_range(%TimeRange{} = range), do: range
+
+  defp reading_capabilities(nil) do
+    %{
+      has_ept_g?: false,
+      has_ept_c?: false,
+      has_ept?: false,
+      has_phase_gen?: false,
+      has_phase_con?: false
+    }
+  end
+
+  defp reading_capabilities(%Reading{} = r) do
+    %{
+      has_ept_g?: not is_nil(r.ept_g),
+      has_ept_c?: not is_nil(r.ept_c),
+      has_ept?: not is_nil(r.ept),
+      has_phase_gen?: not is_nil(r.epa_g) or not is_nil(r.epb_g) or not is_nil(r.epc_g),
+      has_phase_con?:
+        not is_nil(r.epa_c) or not is_nil(r.epb_c) or not is_nil(r.epc_c) or
+          not is_nil(r.epa) or not is_nil(r.epb) or not is_nil(r.epc)
+    }
+  end
+
+  defp merge_capabilities(a, b) do
+    %{
+      has_ept_g?: a.has_ept_g? or b.has_ept_g?,
+      has_ept_c?: a.has_ept_c? or b.has_ept_c?,
+      has_ept?: a.has_ept? or b.has_ept?,
+      has_phase_gen?: a.has_phase_gen? or b.has_phase_gen?,
+      has_phase_con?: a.has_phase_con? or b.has_phase_con?
+    }
+  end
+
+  defp live_generation_sample(:generation, %Reading{pt: pt, qt: qt}) do
+    active_w = if is_number(pt), do: Float.round(abs(pt * 1.0), 2), else: nil
+    reactive_var = if is_number(qt), do: Float.round(qt * 1.0, 2), else: nil
+    {active_w, reactive_var}
+  end
+
+  defp live_generation_sample(_, %Reading{pt: pt, qt: qt}) do
+    active_w = if is_number(pt), do: Float.round(max(-pt * 1.0, 0.0), 2), else: nil
+
+    reactive_var =
+      if is_number(pt) and pt < 0 and is_number(qt), do: Float.round(qt * 1.0, 2), else: nil
+
+    {active_w, reactive_var}
   end
 
   defp maybe_sync_url(socket, nil, _time_range, _needs_sync?), do: socket
@@ -563,6 +1005,83 @@ defmodule TrivoltexWeb.DashboardLive do
       socket
     end
   end
+
+  defp dashboard_export_path(%Device{id: device_id}, %TimeRange{} = time_range) do
+    ~p"/exports/readings.csv?#{CsvExport.query_params(time_range, device_id: device_id)}"
+  end
+
+  defp dashboard_inspected_spec(%{inspected_chart: nil}), do: nil
+  defp dashboard_inspected_spec(%{selected_device: nil}), do: nil
+
+  defp dashboard_inspected_spec(assigns) do
+    device = assigns.selected_device
+    meters = [%{name: device.name, ref: device.ref}]
+    bucket_label = translate_bucket_label(assigns.bucket_spec.label)
+    range_label = assigns.time_range.range_label
+    inactive_v = assigns.settings.inactive_phase_voltage_v
+
+    effective_points =
+      append_latest_raw_point(
+        assigns.chart_points,
+        assigns.latest_reading,
+        assigns.bucket_spec.mode,
+        assigns.time_range.pinned?
+      )
+
+    case assigns.inspected_chart do
+      "power-trend-chart" ->
+        build_telemetry_power_spec(
+          "power-trend-chart",
+          effective_points,
+          bucket_label: bucket_label,
+          range_label: range_label,
+          meters: meters,
+          inactive_voltage_v: inactive_v
+        )
+
+      "voltage-trend-chart" ->
+        build_telemetry_secondary_spec(
+          "voltage-trend-chart",
+          assigns.secondary_chart_metric,
+          effective_points,
+          bucket_label: bucket_label,
+          range_label: range_label,
+          meters: meters,
+          inactive_voltage_v: inactive_v
+        )
+
+      "device-gen-vs-con-chart" ->
+        build_gen_vs_con_spec(
+          "device-gen-vs-con-chart",
+          assigns.gen_vs_con_chart,
+          range_label: range_label,
+          meters: meters
+        )
+
+      "device-generation-power-chart" ->
+        build_generation_power_spec(
+          "device-generation-power-chart",
+          assigns.generation_power_chart,
+          bucket_label: bucket_label,
+          range_label: range_label,
+          meters: meters
+        )
+
+      _ ->
+        nil
+    end
+  end
+
+  defp append_latest_raw_point(points, %Reading{} = reading, :raw, false) do
+    latest_pt = Telemetry.reading_to_point(reading)
+
+    case List.last(points) do
+      %{t: last_t} when is_integer(last_t) and latest_pt.t <= last_t -> points
+      _ -> points ++ [latest_pt]
+    end
+  end
+
+  defp append_latest_raw_point(points, _reading, _mode, _pinned?), do: points
 
   defp time_range_changed?(%TimeRange{mode: :preset} = prev, %TimeRange{mode: :preset} = next) do
     prev.preset != next.preset or prev.timezone != next.timezone
@@ -831,7 +1350,7 @@ defmodule TrivoltexWeb.DashboardLive do
 
               <%!-- Active Meter Metadata --%>
               <%= if @selected_device do %>
-                <div class="hidden items-center gap-2 text-xs text-[var(--tv-ink-muted)] lg:flex">
+                <div class="hidden items-center gap-2 text-xs text-[var(--tv-ink-muted)] 2xl:flex">
                   <span class="tv-tabular">
                     {ngettext("%{count} meter", "%{count} meters", @fleet_total_count,
                       count: @fleet_total_count
@@ -849,7 +1368,7 @@ defmodule TrivoltexWeb.DashboardLive do
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
-              <%!-- Unified Datadog-Style Time Range Picker --%>
+              <%!-- Unified Datadog-Style Time Range Dropdown --%>
               <.time_range_bar
                 id="dashboard-time-range"
                 time_range={@time_range}
@@ -857,7 +1376,21 @@ defmodule TrivoltexWeb.DashboardLive do
                 picker_open={@range_picker_open}
                 range_form={@range_form}
                 range_error={@range_error}
+                align="right"
               />
+
+              <%!-- Export Raw Period Data to CSV --%>
+              <a
+                :if={@selected_device}
+                id="dashboard-export-csv-btn"
+                href={dashboard_export_path(@selected_device, @time_range)}
+                download
+                title={gettext("Download raw readings for this period as CSV")}
+                class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--tv-border)] bg-[var(--tv-surface-subtle)] px-2.5 py-1.5 text-xs font-medium text-[var(--tv-ink-secondary)] transition-colors duration-150 hover:border-[var(--tv-border-strong)] hover:bg-[var(--tv-surface-hover)] hover:text-[var(--tv-ink)]"
+              >
+                <.icon name="hero-arrow-down-tray-micro" class="size-3.5 shrink-0" />
+                <span>{gettext("Export CSV")}</span>
+              </a>
 
               <%!-- Diagnostics Slide-Over Drawer Trigger (auto-hidden when all diagnostic registers are nil) --%>
               <button
@@ -868,7 +1401,7 @@ defmodule TrivoltexWeb.DashboardLive do
                 aria-haspopup="dialog"
                 aria-expanded={to_string(@diagnostics_open)}
                 class={[
-                  "inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors duration-150",
+                  "inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors duration-150",
                   if(@diagnostics_open,
                     do:
                       "border-[var(--tv-accent)] bg-[var(--tv-accent-soft)] text-[var(--tv-accent-ink)]",
@@ -988,23 +1521,69 @@ defmodule TrivoltexWeb.DashboardLive do
                 </div>
 
                 <% {pt_val, pt_unit} = Telemetry.format_power(@latest_reading.pt) %>
-                <div class="mt-4 flex items-baseline gap-2">
-                  <span
-                    id="metric-pt-value"
-                    class={[
-                      "tv-mono text-4xl font-semibold tracking-[-0.03em] sm:text-[2.75rem] leading-none",
-                      case @power_direction do
-                        :importing -> "text-[var(--tv-import)]"
-                        :exporting -> "text-[var(--tv-export)]"
-                        :unavailable -> "text-[var(--tv-ink-muted)]"
-                      end
-                    ]}
+                <% phase_powers = phase_active_powers(@phase_matrix, @latest_reading) %>
+                <div class="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
+                  <div class="flex shrink-0 items-baseline gap-2">
+                    <span
+                      id="metric-pt-value"
+                      class={[
+                        "tv-mono text-4xl font-semibold tracking-[-0.03em] sm:text-[2.75rem] leading-none",
+                        case @power_direction do
+                          :importing -> "text-[var(--tv-import)]"
+                          :exporting -> "text-[var(--tv-export)]"
+                          :unavailable -> "text-[var(--tv-ink-muted)]"
+                        end
+                      ]}
+                    >
+                      {pt_val}
+                    </span>
+                    <span class="tv-mono text-base font-medium text-[var(--tv-ink-secondary)]">
+                      {pt_unit}
+                    </span>
+                  </div>
+
+                  <dl
+                    :if={phase_powers != []}
+                    id="metric-phase-powers"
+                    aria-label={gettext("Per-phase active power")}
+                    class="divide-y divide-[var(--tv-border)]/70 border-t border-[var(--tv-border)] pt-3 text-xs sm:min-w-[192px] sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5"
                   >
-                    {pt_val}
-                  </span>
-                  <span class="tv-mono text-base font-medium text-[var(--tv-ink-secondary)]">
-                    {pt_unit}
-                  </span>
+                    <div
+                      :for={phase <- phase_powers}
+                      id={"metric-#{phase.code}"}
+                      class={[
+                        "flex items-center justify-between gap-4 py-1.5 first:pt-0 last:pb-0",
+                        not phase.active? && "opacity-50"
+                      ]}
+                    >
+                      <dt class="flex items-center gap-2">
+                        <span
+                          class="size-1.5 shrink-0 rounded-full"
+                          style={"background-color: #{if(phase.active?, do: phase_css_var(phase.key), else: "var(--tv-ink-muted)")}"}
+                        />
+                        <span class="tv-mono text-[11px] font-semibold text-[var(--tv-ink-secondary)]">
+                          {phase.code}
+                        </span>
+                        <span class="tv-mono text-[10px] text-[var(--tv-ink-muted)]">
+                          {phase.short}
+                        </span>
+                      </dt>
+                      <% {p_val, p_unit} = Telemetry.format_power(phase.value) %>
+                      <dd class={[
+                        "tv-mono whitespace-nowrap text-xs font-semibold",
+                        cond do
+                          not phase.active? -> "text-[var(--tv-ink-muted)]"
+                          phase.value < 0 -> "text-[var(--tv-export)]"
+                          true -> "text-[var(--tv-ink)]"
+                        end
+                      ]}>
+                        <span>{p_val}</span>
+                        <span class="ml-0.5 text-[11px] font-normal text-[var(--tv-ink-muted)]">
+                          {p_unit}
+                        </span>
+                      </dd>
+                    </div>
+                  </dl>
                 </div>
 
                 <%!-- Companion Reactive & Apparent Power (shown only when non-nil) --%>
@@ -1519,7 +2098,13 @@ defmodule TrivoltexWeb.DashboardLive do
                       {translate_bucket_label(@bucket_spec.label)}
                     </span>
                   </div>
-                  <span class="tv-mono text-xs text-[var(--tv-ink-muted)]">W / kW</span>
+                  <div class="flex items-center gap-2 text-xs text-[var(--tv-ink-muted)]">
+                    <span class="tv-mono">W / kW</span>
+                    <.chart_inspect_button
+                      chart_id="power-trend-chart"
+                      active={@inspected_chart == "power-trend-chart"}
+                    />
+                  </div>
                 </div>
                 <div
                   id="power-trend-chart"
@@ -1612,6 +2197,10 @@ defmodule TrivoltexWeb.DashboardLive do
                     <span id="secondary-chart-unit" class="tv-mono text-xs text-[var(--tv-ink-muted)]">
                       {secondary_chart_unit(@secondary_chart_metric)}
                     </span>
+                    <.chart_inspect_button
+                      chart_id="voltage-trend-chart"
+                      active={@inspected_chart == "voltage-trend-chart"}
+                    />
                   </div>
                 </div>
                 <div
@@ -1633,6 +2222,35 @@ defmodule TrivoltexWeb.DashboardLive do
                 />
               </div>
             </section>
+
+            <%!-- Row 2: Energy (kWh — Comparison & Per-Phase) & Generation Active/Reactive Power --%>
+            <div
+              :if={@show_energy_chart? or @show_generation_power?}
+              class={[
+                "grid grid-cols-1 gap-5",
+                (@show_energy_chart? and @show_generation_power?) && "lg:grid-cols-2"
+              ]}
+            >
+              <.generation_vs_consumption_chart
+                :if={@show_energy_chart?}
+                id="device-gen-vs-con-chart"
+                payload={@gen_vs_con_chart}
+                range_label={@time_range.range_label}
+                sync_group="dashboard"
+                inspected_chart={@inspected_chart}
+              />
+
+              <.generation_power_chart
+                :if={@show_generation_power?}
+                id="device-generation-power-chart"
+                payload={@generation_power_chart}
+                bucket_label={translate_bucket_label(@bucket_spec.label)}
+                range_label={@time_range.range_label}
+                device_count={1}
+                sync_group="dashboard"
+                inspected_chart={@inspected_chart}
+              />
+            </div>
 
             <%!-- Per-Phase Balance Matrix --%>
             <section
@@ -2152,6 +2770,13 @@ defmodule TrivoltexWeb.DashboardLive do
               </aside>
             <% end %>
         <% end %>
+
+        <.chart_inspector_drawer
+          spec={dashboard_inspected_spec(assigns)}
+          tab={@inspector_tab}
+          timezone={@timezone}
+          export_csv_path={@selected_device && dashboard_export_path(@selected_device, @time_range)}
+        />
       </div>
     </Layouts.app>
     """
@@ -2319,6 +2944,39 @@ defmodule TrivoltexWeb.DashboardLive do
         nil
     end
   end
+
+  defp phase_active_powers(phase_matrix, %Reading{} = reading) do
+    active_lookup =
+      phase_matrix.phases
+      |> Map.new(fn p -> {p.key, p.active?} end)
+
+    [
+      %{
+        key: :a,
+        code: "pa",
+        short: "L1",
+        value: reading.pa,
+        active?: Map.get(active_lookup, :a, true)
+      },
+      %{
+        key: :b,
+        code: "pb",
+        short: "L2",
+        value: reading.pb,
+        active?: Map.get(active_lookup, :b, true)
+      },
+      %{
+        key: :c,
+        code: "pc",
+        short: "L3",
+        value: reading.pc,
+        active?: Map.get(active_lookup, :c, true)
+      }
+    ]
+    |> Enum.filter(&is_number(&1.value))
+  end
+
+  defp phase_active_powers(_phase_matrix, _reading), do: []
 
   defp chart_i18n do
     %{

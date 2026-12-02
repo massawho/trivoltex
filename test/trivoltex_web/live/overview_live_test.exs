@@ -73,7 +73,7 @@ defmodule TrivoltexWeb.OverviewLiveTest do
       refute html =~ "Total Solar Generation"
       refute html =~ "Geração Solar Total"
 
-      # Both HiDPI Canvas chart hooks wired with phx-update="ignore"
+      # Consolidated 4-chart non-bar HiDPI Canvas hooks wired with phx-update="ignore"
       assert has_element?(
                view,
                "#daily-power-chart[phx-hook='DailyPowerChart'][phx-update='ignore']"
@@ -81,8 +81,59 @@ defmodule TrivoltexWeb.OverviewLiveTest do
 
       assert has_element?(
                view,
-               "#hourly-energy-chart[phx-hook='HourlyEnergyChart'][phx-update='ignore']"
+               "#overview-consumption-chart[phx-hook='ConsumptionLineChart'][phx-update='ignore']"
              )
+
+      assert has_element?(
+               view,
+               "#overview-gen-vs-con-chart[phx-hook='GenerationConsumptionChart'][phx-update='ignore']"
+             )
+
+      assert has_element?(
+               view,
+               "#overview-generation-power-chart[phx-hook='GenerationPowerChart'][phx-update='ignore']"
+             )
+
+      refute has_element?(view, "#hourly-energy-chart")
+    end
+
+    test "refreshes consumption chart over PubSub when inactive_phase_voltage_v setting changes",
+         %{conn: conn} do
+      meter = device_fixture(%{name: "Phase Meter", ref: "PM-SET-1"})
+
+      {:ok, _r} =
+        Energy.create_reading(meter.ref, %{
+          pt: 500.0,
+          pa: 200.0,
+          pb: 100.0,
+          pc: 200.0,
+          uarms: 127.0,
+          ubrms: 15.0,
+          ucrms: 127.0,
+          ept: 10.0
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/?range=1h")
+      {:ok, _updated} = Energy.update_settings(%{inactive_phase_voltage_v: 20.0})
+      _ = :sys.get_state(view.pid)
+
+      assert_push_event(view, "overview:update", %{
+        consumption_chart: %{inactive_phase_voltage_v: 20.0, series: series}
+      })
+
+      assert Enum.map(series, & &1.key) == ["total", "phase_a", "phase_c"]
+    end
+
+    test "shows excluded-meters notice when all active meters have include_in_overview: false",
+         %{conn: conn} do
+      rig =
+        device_fixture(%{name: "RIG", ref: "RIG-EXCL-1", include_in_overview: false})
+
+      {:ok, _r} = Energy.create_reading(rig.ref, %{pt: 140.0, ept: 10.0})
+
+      {:ok, view, _html} = live(conn, ~p"/?range=today")
+      assert has_element?(view, "#overview-empty-day")
+      refute has_element?(view, "#daily-summary-strip")
     end
   end
 
@@ -96,11 +147,13 @@ defmodule TrivoltexWeb.OverviewLiveTest do
       {:ok, view, _html} = live(conn, ~p"/")
 
       # Default is Today (live)
-      assert has_element?(view, "#range-preset-today[aria-pressed='true']")
+      assert has_element?(view, "#time-range-preset-pill")
       assert has_element?(view, "#overview-live-badge")
       refute has_element?(view, "#time-range-pinned-badge")
 
-      # Switch to 15m -> raw power readings + hourly energy bars
+      # Open Datadog-style picker and switch to 15m -> raw power readings + hourly energy bars
+      view |> element("#time-range-custom-trigger") |> render_click()
+      assert has_element?(view, "#range-preset-today[aria-pressed='true']")
       view |> element("#range-preset-15m") |> render_click()
       assert_patched(view, ~p"/?#{[range: "15m"]}")
 
@@ -109,7 +162,8 @@ defmodule TrivoltexWeb.OverviewLiveTest do
         energy_chart: %{granularity: "hourly"}
       })
 
-      # Switch to 7d -> 30-minute AVG buckets + daily energy bars
+      # Open picker and switch to 7d -> 30-minute AVG buckets + daily energy bars
+      view |> element("#time-range-custom-trigger") |> render_click()
       view |> element("#range-preset-7d") |> render_click()
       assert_patched(view, ~p"/?#{[range: "7d"]}")
 
@@ -117,6 +171,10 @@ defmodule TrivoltexWeb.OverviewLiveTest do
         power_chart: %{bucket_mode: "avg", bucket_seconds: 1_800},
         energy_chart: %{granularity: "daily"}
       })
+
+      # Step backward shifts from 7d to the preceding 7-day window
+      view |> element("#time-range-step-prev") |> render_click()
+      assert has_element?(view, "#time-range-pinned-badge")
     end
 
     test "supports manual custom range picker validation, brush zoom, and synchronized KPI re-query",

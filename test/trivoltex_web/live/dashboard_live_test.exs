@@ -134,6 +134,10 @@ defmodule TrivoltexWeb.DashboardLiveTest do
       {:ok, view, _html} = live(conn, ~p"/telemetry?device_id=#{device.id}")
 
       assert has_element?(view, "#power-direction-badge", "Importando")
+      assert has_element?(view, "#metric-phase-powers")
+      assert has_element?(view, "#metric-pa", "1.40")
+      assert has_element?(view, "#metric-pb", "1.42")
+      assert has_element?(view, "#metric-pc", "1.38")
       assert has_element?(view, "#metric-qt", "+640.0 VAr")
       assert has_element?(view, "#metric-ept-total")
       refute has_element?(view, "#metric-ept-c")
@@ -285,15 +289,24 @@ defmodule TrivoltexWeb.DashboardLiveTest do
       assert_patched(view, ~p"/telemetry?#{[device_id: target.id, range: "1h"]}")
       assert has_element?(view, "#metric-pt-value", "780.0")
 
-      # Switching preset patches URL and pushes adaptive bucketed telemetry:series
-      view |> element("#range-preset-6h") |> render_click()
-      assert_patched(view, ~p"/telemetry?#{[device_id: target.id, range: "6h"]}")
-      assert_push_event(view, "telemetry:series", %{window_seconds: 21_600, bucket_seconds: 60})
+      # Open Datadog-style unified period picker popover: all 6 presets are available
+      view |> element("#time-range-custom-trigger") |> render_click()
+      assert has_element?(view, "#time-range-popover")
 
-      # All 6 quick presets are available
       for key <- ~w(15m 1h 6h 24h today 7d) do
         assert has_element?(view, "#range-preset-#{key}")
       end
+
+      # Switching preset patches URL, closes popover, and pushes adaptive bucketed telemetry:series
+      view |> element("#range-preset-6h") |> render_click()
+      assert_patched(view, ~p"/telemetry?#{[device_id: target.id, range: "6h"]}")
+      refute has_element?(view, "#time-range-popover")
+      assert_push_event(view, "telemetry:series", %{window_seconds: 21_600, bucket_seconds: 60})
+
+      # Step backward shifts the active 6h window to a pinned custom range
+      view |> element("#time-range-step-prev") |> render_click()
+      assert has_element?(view, "#time-range-pinned-badge")
+      assert has_element?(view, "#time-range-reset-btn")
     end
 
     test "supports manual custom range picker validation, brush-to-zoom, pinned state, and reset",

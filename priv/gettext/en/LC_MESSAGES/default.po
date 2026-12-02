@@ -11,62 +11,66 @@ msgstr ""
 "Language: en\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1644
+#: lib/trivoltex_web/live/dashboard_live.ex:2267
 #, elixir-autogen, elixir-format
 msgid "%{count} active"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:832
+#: lib/trivoltex_web/live/dashboard_live.ex:1355
 #, elixir-autogen, elixir-format
 msgid "%{count} meter"
 msgid_plural "%{count} meters"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2075
+#: lib/trivoltex_web/live/dashboard_live.ex:2698
 #, elixir-autogen, elixir-format
 msgid "%{count} register"
 msgid_plural "%{count} registers"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2327
-#: lib/trivoltex_web/live/overview_live.ex:961
+#: lib/trivoltex_web/components/energy_chart_components.ex:270
+#: lib/trivoltex_web/components/energy_chart_components.ex:317
+#: lib/trivoltex_web/live/dashboard_live.ex:2972
+#: lib/trivoltex_web/live/overview_live.ex:1211
 #, elixir-autogen, elixir-format
 msgid "%{count} samples"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:637
+#: lib/trivoltex_web/live/dashboard_live.ex:1156
 #, elixir-autogen, elixir-format
 msgid "%{device_name} · Telemetry"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:838
+#: lib/trivoltex_web/live/dashboard_live.ex:1361
 #, elixir-autogen, elixir-format
 msgid "%{reported}/%{total} registers"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2326
+#: lib/trivoltex_web/components/energy_chart_components.ex:269
+#: lib/trivoltex_web/components/energy_chart_components.ex:316
+#: lib/trivoltex_web/live/dashboard_live.ex:2971
 #, elixir-autogen, elixir-format
 msgid "1 sample"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:252
+#: lib/trivoltex_web/components/time_range_components.ex:376
 #, elixir-autogen, elixir-format
 msgid "15m"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:253
+#: lib/trivoltex_web/components/time_range_components.ex:377
 #, elixir-autogen, elixir-format
 msgid "1h"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:255
+#: lib/trivoltex_web/components/time_range_components.ex:379
 #, elixir-autogen, elixir-format
 msgid "24h"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:254
+#: lib/trivoltex_web/components/time_range_components.ex:378
 #, elixir-autogen, elixir-format
 msgid "6h"
 msgstr ""
@@ -76,33 +80,35 @@ msgstr ""
 msgid "Actions"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1679
+#: lib/trivoltex_web/components/energy_chart_components.ex:306
+#: lib/trivoltex_web/live/dashboard_live.ex:2302
 #, elixir-autogen, elixir-format
 msgid "Active Power"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1508
+#: lib/trivoltex_web/components/chart_inspector_components.ex:727
+#: lib/trivoltex_web/live/dashboard_live.ex:2092
 #, elixir-autogen, elixir-format
 msgid "Active Power Trend"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1031
+#: lib/trivoltex_web/live/dashboard_live.ex:1615
 #, elixir-autogen, elixir-format
 msgid "Active power register only"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2320
+#: lib/trivoltex_web/live/dashboard_live.ex:2965
 #, elixir-autogen, elixir-format
 msgid "Active power time series chart"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1021
-#: lib/trivoltex_web/live/dashboard_live.ex:1690
+#: lib/trivoltex_web/live/dashboard_live.ex:1605
+#: lib/trivoltex_web/live/dashboard_live.ex:2313
 #, elixir-autogen, elixir-format
 msgid "Apparent"
 msgstr ""
 
-#: lib/trivoltex_web/live/device_live/index.ex:36
+#: lib/trivoltex_web/live/device_live/index.ex:48
 #, elixir-autogen, elixir-format
 msgid "Are you sure?"
 msgstr ""
@@ -113,7 +119,7 @@ msgstr ""
 msgid "Attempting to reconnect"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1397
+#: lib/trivoltex_web/live/dashboard_live.ex:1981
 #, elixir-autogen, elixir-format
 msgid "Awaiting ept_c, ept_g, or ept"
 msgstr ""
@@ -123,18 +129,18 @@ msgstr ""
 msgid "Back to devices"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:235
-#: lib/trivoltex_web/live/device_live/form.ex:24
+#: lib/trivoltex_web/components/time_range_components.ex:357
+#: lib/trivoltex_web/live/device_live/form.ex:40
 #, elixir-autogen, elixir-format
 msgid "Cancel"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:742
+#: lib/trivoltex_web/live/dashboard_live.ex:1262
 #, elixir-autogen, elixir-format
 msgid "Close device switcher"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2092
+#: lib/trivoltex_web/live/dashboard_live.ex:2715
 #, elixir-autogen, elixir-format
 msgid "Close diagnostics drawer"
 msgstr ""
@@ -144,7 +150,7 @@ msgstr ""
 msgid "Color theme"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2356
+#: lib/trivoltex_web/live/dashboard_live.ex:3001
 #, elixir-autogen, elixir-format
 msgid "Con − Gen"
 msgstr ""
@@ -154,13 +160,13 @@ msgstr ""
 msgid "Connection lost"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:709
+#: lib/trivoltex_web/live/overview_live.ex:942
 #, elixir-autogen, elixir-format
 msgid "Consumed"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1588
-#: lib/trivoltex_web/live/dashboard_live.ex:1678
+#: lib/trivoltex_web/live/dashboard_live.ex:2178
+#: lib/trivoltex_web/live/dashboard_live.ex:2301
 #, elixir-autogen, elixir-format
 msgid "Current"
 msgstr ""
@@ -170,14 +176,14 @@ msgstr ""
 msgid "Dark theme"
 msgstr ""
 
-#: lib/trivoltex_web/live/device_live/index.ex:38
+#: lib/trivoltex_web/live/device_live/index.ex:50
 #, elixir-autogen, elixir-format
 msgid "Delete"
 msgstr ""
 
 #: lib/trivoltex_web/live/device_live/form.ex:19
-#: lib/trivoltex_web/live/device_live/index.ex:26
-#: lib/trivoltex_web/live/device_live/show.ex:26
+#: lib/trivoltex_web/live/device_live/index.ex:38
+#: lib/trivoltex_web/live/device_live/show.ex:30
 #, elixir-autogen, elixir-format
 msgid "Description"
 msgstr ""
@@ -187,12 +193,12 @@ msgstr ""
 msgid "Device %{id}"
 msgstr ""
 
-#: lib/trivoltex_web/live/device_live/form.ex:88
+#: lib/trivoltex_web/live/device_live/form.ex:104
 #, elixir-autogen, elixir-format
 msgid "Device created successfully"
 msgstr ""
 
-#: lib/trivoltex_web/live/device_live/form.ex:75
+#: lib/trivoltex_web/live/device_live/form.ex:91
 #, elixir-autogen, elixir-format
 msgid "Device updated successfully"
 msgstr ""
@@ -202,22 +208,23 @@ msgstr ""
 msgid "Devices"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:877
+#: lib/trivoltex_web/live/dashboard_live.ex:1414
 #, elixir-autogen, elixir-format
 msgid "Diagnostics"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2145
+#: lib/trivoltex_web/components/chart_inspector_components.ex:341
+#: lib/trivoltex_web/live/dashboard_live.ex:2768
 #, elixir-autogen, elixir-format
 msgid "ESC to close"
 msgstr ""
 
-#: lib/trivoltex_web/live/device_live/index.ex:31
+#: lib/trivoltex_web/live/device_live/index.ex:43
 #, elixir-autogen, elixir-format
 msgid "Edit"
 msgstr ""
 
-#: lib/trivoltex_web/live/device_live/form.ex:46
+#: lib/trivoltex_web/live/device_live/form.ex:62
 #, elixir-autogen, elixir-format
 msgid "Edit Device"
 msgstr ""
@@ -227,27 +234,27 @@ msgstr ""
 msgid "Edit device"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2144
+#: lib/trivoltex_web/live/dashboard_live.ex:2767
 #, elixir-autogen, elixir-format
 msgid "Empty register groups hidden automatically"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1041
+#: lib/trivoltex_web/live/dashboard_live.ex:1625
 #, elixir-autogen, elixir-format
 msgid "Energy Totals"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1394
+#: lib/trivoltex_web/live/dashboard_live.ex:1978
 #, elixir-autogen, elixir-format
 msgid "Energy accumulation registers not reported by this device."
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2072
+#: lib/trivoltex_web/live/dashboard_live.ex:2695
 #, elixir-autogen, elixir-format
 msgid "Engineering Diagnostics"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2063
+#: lib/trivoltex_web/live/dashboard_live.ex:2686
 #, elixir-autogen, elixir-format
 msgid "Engineering diagnostics registers"
 msgstr ""
@@ -257,63 +264,63 @@ msgstr ""
 msgid "English"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2172
+#: lib/trivoltex_web/live/dashboard_live.ex:2802
 #, elixir-autogen, elixir-format
 msgid "Exporting"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1454
+#: lib/trivoltex_web/live/dashboard_live.ex:2038
 #, elixir-autogen, elixir-format
 msgid "Frequency"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2357
+#: lib/trivoltex_web/live/dashboard_live.ex:3002
 #, elixir-autogen, elixir-format
 msgid "Gen = Con"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2355
+#: lib/trivoltex_web/live/dashboard_live.ex:3000
 #, elixir-autogen, elixir-format
 msgid "Gen − Con"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1404
+#: lib/trivoltex_web/live/dashboard_live.ex:1988
 #, elixir-autogen, elixir-format
 msgid "Grid Health"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2023
+#: lib/trivoltex_web/live/dashboard_live.ex:2646
 #, elixir-autogen, elixir-format
 msgid "Hide details"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1501
+#: lib/trivoltex_web/live/dashboard_live.ex:2085
 #, elixir-autogen, elixir-format
 msgid "Historical telemetry trends"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2164
+#: lib/trivoltex_web/live/dashboard_live.ex:2794
 #, elixir-autogen, elixir-format
 msgid "Importing"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2239
+#: lib/trivoltex_web/live/dashboard_live.ex:2869
 #, elixir-autogen, elixir-format
 msgid "Ingestion Endpoint"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2024
+#: lib/trivoltex_web/live/dashboard_live.ex:2647
 #, elixir-autogen, elixir-format
 msgid "Inspect raw"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1472
+#: lib/trivoltex_web/live/dashboard_live.ex:2056
 #, elixir-autogen, elixir-format
 msgid "Internal Temp"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:935
-#: lib/trivoltex_web/live/overview_live.ex:466
+#: lib/trivoltex_web/live/dashboard_live.ex:1472
+#: lib/trivoltex_web/live/overview_live.ex:635
 #, elixir-autogen, elixir-format
 msgid "LIVE"
 msgstr ""
@@ -328,38 +335,38 @@ msgstr ""
 msgid "Light theme"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2365
+#: lib/trivoltex_web/live/dashboard_live.ex:3010
 #, elixir-autogen, elixir-format
 msgid "Line-to-Line Angles"
 msgstr ""
 
 #: lib/trivoltex_web/live/device_live/index.ex:11
-#: lib/trivoltex_web/live/device_live/index.ex:50
+#: lib/trivoltex_web/live/device_live/index.ex:62
 #, elixir-autogen, elixir-format
 msgid "Listing Devices"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:900
+#: lib/trivoltex_web/live/dashboard_live.ex:1437
 #, elixir-autogen, elixir-format
 msgid "Live stream active — click to pause updates"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1652
+#: lib/trivoltex_web/live/dashboard_live.ex:2275
 #, elixir-autogen, elixir-format
 msgid "Load Share"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:814
+#: lib/trivoltex_web/live/dashboard_live.ex:1337
 #, elixir-autogen, elixir-format
 msgid "Load more"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:820
+#: lib/trivoltex_web/live/dashboard_live.ex:1343
 #, elixir-autogen, elixir-format
 msgid "Manage devices"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:647
+#: lib/trivoltex_web/live/dashboard_live.ex:1167
 #, elixir-autogen, elixir-format
 msgid "Meter selection and time range"
 msgstr ""
@@ -371,180 +378,192 @@ msgstr ""
 msgid "Name"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:979
+#: lib/trivoltex_web/live/dashboard_live.ex:1517
 #, elixir-autogen, elixir-format
 msgid "Net Active Power"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1269
+#: lib/trivoltex_web/live/dashboard_live.ex:1853
 #, elixir-autogen, elixir-format
 msgid "Net Balanced"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1273
+#: lib/trivoltex_web/live/dashboard_live.ex:1857
 #, elixir-autogen, elixir-format
 msgid "Net Energy Balance"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1261
-#: lib/trivoltex_web/live/overview_live.ex:840
+#: lib/trivoltex_web/live/dashboard_live.ex:1845
+#: lib/trivoltex_web/live/overview_live.ex:1074
 #, elixir-autogen, elixir-format
 msgid "Net Export"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1265
-#: lib/trivoltex_web/live/overview_live.ex:845
+#: lib/trivoltex_web/live/dashboard_live.ex:1849
+#: lib/trivoltex_web/live/overview_live.ex:1079
 #, elixir-autogen, elixir-format
 msgid "Net Import"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2336
+#: lib/trivoltex_web/live/dashboard_live.ex:2981
 #, elixir-autogen, elixir-format
 msgid "Net Pt"
 msgstr ""
 
-#: lib/trivoltex_web/live/device_live/form.ex:55
+#: lib/trivoltex_web/live/device_live/form.ex:71
 #: lib/trivoltex_web/live/device_live/index.ex:14
 #, elixir-autogen, elixir-format
 msgid "New Device"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2329
+#: lib/trivoltex_web/live/dashboard_live.ex:2974
 #, elixir-autogen, elixir-format
 msgid "No active channels reported in this time window"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2196
-#: lib/trivoltex_web/live/overview_live.ex:870
+#: lib/trivoltex_web/live/dashboard_live.ex:2826
+#: lib/trivoltex_web/live/overview_live.ex:1104
 #, elixir-autogen, elixir-format
 msgid "No energy meters registered"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:683
+#: lib/trivoltex_web/live/dashboard_live.ex:1203
 #, elixir-autogen, elixir-format
 msgid "No meter selected"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:760
+#: lib/trivoltex_web/live/dashboard_live.ex:1280
 #, elixir-autogen, elixir-format
 msgid "No meters match \"%{query}\"."
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2179
+#: lib/trivoltex_web/live/dashboard_live.ex:2809
 #, elixir-autogen, elixir-format
 msgid "No power data"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:953
+#: lib/trivoltex_web/live/dashboard_live.ex:1490
 #, elixir-autogen, elixir-format
 msgid "No readings yet"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2328
+#: lib/trivoltex_web/live/dashboard_live.ex:2973
 #, elixir-autogen, elixir-format
 msgid "No samples in this time window — waiting for live telemetry"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2009
+#: lib/trivoltex_web/live/dashboard_live.ex:2632
 #, elixir-autogen, elixir-format
 msgid "No signal"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:919
+#: lib/trivoltex_web/live/dashboard_live.ex:1456
 #, elixir-autogen, elixir-format
 msgid "PAUSED"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1604
-#: lib/trivoltex_web/live/dashboard_live.ex:1696
+#: lib/trivoltex_web/live/dashboard_live.ex:2194
+#: lib/trivoltex_web/live/dashboard_live.ex:2319
 #, elixir-autogen, elixir-format
 msgid "PF"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2366
+#: lib/trivoltex_web/live/dashboard_live.ex:3011
 #, elixir-autogen, elixir-format
 msgid "Per-Phase Active Energy"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1641
+#: lib/trivoltex_web/live/dashboard_live.ex:2264
 #, elixir-autogen, elixir-format
 msgid "Per-Phase Balance"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1635
+#: lib/trivoltex_web/live/dashboard_live.ex:2258
 #, elixir-autogen, elixir-format
 msgid "Per-phase electrical balance"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1676
+#: lib/trivoltex_web/live/dashboard_live.ex:2299
 #, elixir-autogen, elixir-format
 msgid "Phase"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2337
-#: lib/trivoltex_web/live/dashboard_live.ex:2360
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1157
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1377
+#: lib/trivoltex_web/components/energy_chart_components.ex:259
+#: lib/trivoltex_web/components/energy_chart_components.ex:284
+#: lib/trivoltex_web/live/dashboard_live.ex:2982
+#: lib/trivoltex_web/live/dashboard_live.ex:3005
 #, elixir-autogen, elixir-format
 msgid "Phase A"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2376
+#: lib/trivoltex_web/live/dashboard_live.ex:3021
 #, elixir-autogen, elixir-format
 msgid "Phase A Active"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2370
+#: lib/trivoltex_web/live/dashboard_live.ex:3015
 #, elixir-autogen, elixir-format
 msgid "Phase A Angle"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2379
+#: lib/trivoltex_web/live/dashboard_live.ex:3024
 #, elixir-autogen, elixir-format
 msgid "Phase A Reactive"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2364
+#: lib/trivoltex_web/live/dashboard_live.ex:3009
 #, elixir-autogen, elixir-format
 msgid "Phase Angles"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2338
-#: lib/trivoltex_web/live/dashboard_live.ex:2361
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1158
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1378
+#: lib/trivoltex_web/components/energy_chart_components.ex:260
+#: lib/trivoltex_web/components/energy_chart_components.ex:285
+#: lib/trivoltex_web/live/dashboard_live.ex:2983
+#: lib/trivoltex_web/live/dashboard_live.ex:3006
 #, elixir-autogen, elixir-format
 msgid "Phase B"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2377
+#: lib/trivoltex_web/live/dashboard_live.ex:3022
 #, elixir-autogen, elixir-format
 msgid "Phase B Active"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2371
+#: lib/trivoltex_web/live/dashboard_live.ex:3016
 #, elixir-autogen, elixir-format
 msgid "Phase B Angle"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2380
+#: lib/trivoltex_web/live/dashboard_live.ex:3025
 #, elixir-autogen, elixir-format
 msgid "Phase B Reactive"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2339
-#: lib/trivoltex_web/live/dashboard_live.ex:2362
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1159
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1379
+#: lib/trivoltex_web/components/energy_chart_components.ex:261
+#: lib/trivoltex_web/components/energy_chart_components.ex:286
+#: lib/trivoltex_web/live/dashboard_live.ex:2984
+#: lib/trivoltex_web/live/dashboard_live.ex:3007
 #, elixir-autogen, elixir-format
 msgid "Phase C"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2378
+#: lib/trivoltex_web/live/dashboard_live.ex:3023
 #, elixir-autogen, elixir-format
 msgid "Phase C Active"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2372
+#: lib/trivoltex_web/live/dashboard_live.ex:3017
 #, elixir-autogen, elixir-format
 msgid "Phase C Angle"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2381
+#: lib/trivoltex_web/live/dashboard_live.ex:3026
 #, elixir-autogen, elixir-format
 msgid "Phase C Reactive"
 msgstr ""
@@ -554,7 +573,7 @@ msgstr ""
 msgid "Portuguese (Brazil)"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1419
+#: lib/trivoltex_web/live/dashboard_live.ex:2003
 #, elixir-autogen, elixir-format
 msgid "Power Factor"
 msgstr ""
@@ -564,28 +583,29 @@ msgstr ""
 msgid "Primary"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:972
+#: lib/trivoltex_web/live/dashboard_live.ex:1510
 #, elixir-autogen, elixir-format
 msgid "Primary electrical telemetry"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2288
+#: lib/trivoltex_web/components/chart_inspector_components.ex:957
+#: lib/trivoltex_web/live/dashboard_live.ex:2918
 #, elixir-autogen, elixir-format
 msgid "RMS Voltage Trend"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2321
+#: lib/trivoltex_web/live/dashboard_live.ex:2966
 #, elixir-autogen, elixir-format
 msgid "RMS voltage time series chart"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1010
-#: lib/trivoltex_web/live/dashboard_live.ex:1684
+#: lib/trivoltex_web/live/dashboard_live.ex:1594
+#: lib/trivoltex_web/live/dashboard_live.ex:2307
 #, elixir-autogen, elixir-format
 msgid "Reactive"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2367
+#: lib/trivoltex_web/live/dashboard_live.ex:3012
 #, elixir-autogen, elixir-format
 msgid "Reactive Energy"
 msgstr ""
@@ -597,74 +617,74 @@ msgstr ""
 msgid "Ref"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2205
-#: lib/trivoltex_web/live/overview_live.ex:879
+#: lib/trivoltex_web/live/dashboard_live.ex:2835
+#: lib/trivoltex_web/live/overview_live.ex:1113
 #, elixir-autogen, elixir-format
 msgid "Register Device"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2199
+#: lib/trivoltex_web/live/dashboard_live.ex:2829
 #, elixir-autogen, elixir-format
 msgid "Register your first device with its external reference ID to begin streaming real-time three-phase telemetry."
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:935
-#: lib/trivoltex_web/live/overview_live.ex:466
+#: lib/trivoltex_web/live/dashboard_live.ex:1472
+#: lib/trivoltex_web/live/overview_live.ex:635
 #, elixir-autogen, elixir-format
 msgid "STANDBY"
 msgstr ""
 
-#: lib/trivoltex_web/live/device_live/form.ex:22
+#: lib/trivoltex_web/live/device_live/form.ex:38
 #, elixir-autogen, elixir-format
 msgid "Save Device"
 msgstr ""
 
-#: lib/trivoltex_web/live/device_live/form.ex:21
+#: lib/trivoltex_web/live/device_live/form.ex:37
 #: lib/trivoltex_web/live/settings_live.ex:305
 #, elixir-autogen, elixir-format
 msgid "Saving..."
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:729
+#: lib/trivoltex_web/live/dashboard_live.ex:1249
 #, elixir-autogen, elixir-format
 msgid "Search %{count} meter by name or reference..."
 msgid_plural "Search %{count} meters by name or reference..."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1698
+#: lib/trivoltex_web/live/dashboard_live.ex:2321
 #, elixir-autogen, elixir-format
 msgid "Share"
 msgstr ""
 
-#: lib/trivoltex_web/live/device_live/index.ex:29
+#: lib/trivoltex_web/live/device_live/index.ex:41
 #, elixir-autogen, elixir-format
 msgid "Show"
 msgstr ""
 
-#: lib/trivoltex_web/live/device_live/show.ex:36
+#: lib/trivoltex_web/live/device_live/show.ex:40
 #, elixir-autogen, elixir-format
 msgid "Show Device"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:798
+#: lib/trivoltex_web/live/dashboard_live.ex:1321
 #, elixir-autogen, elixir-format
 msgid "Showing %{shown} of %{count} meter"
 msgid_plural "Showing %{shown} of %{count} meters"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:899
+#: lib/trivoltex_web/live/dashboard_live.ex:1436
 #, elixir-autogen, elixir-format
 msgid "Stream paused — click to resume live telemetry"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2229
+#: lib/trivoltex_web/live/dashboard_live.ex:2859
 #, elixir-autogen, elixir-format
 msgid "Subscribed to %{topic}. Metrics and trend charts appear automatically on the first reading."
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:706
+#: lib/trivoltex_web/live/dashboard_live.ex:1226
 #, elixir-autogen, elixir-format
 msgid "Switch energy meter"
 msgstr ""
@@ -685,8 +705,8 @@ msgid "System theme"
 msgstr ""
 
 #: lib/trivoltex_web/components/layouts.ex:95
-#: lib/trivoltex_web/live/dashboard_live.ex:32
-#: lib/trivoltex_web/live/dashboard_live.ex:636
+#: lib/trivoltex_web/live/dashboard_live.ex:39
+#: lib/trivoltex_web/live/dashboard_live.ex:1155
 #, elixir-autogen, elixir-format
 msgid "Telemetry"
 msgstr ""
@@ -701,47 +721,49 @@ msgstr ""
 msgid "This is a device record from your database."
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1848
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1376
+#: lib/trivoltex_web/components/energy_chart_components.ex:283
+#: lib/trivoltex_web/live/dashboard_live.ex:2471
 #, elixir-autogen, elixir-format
 msgid "Total"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1487
+#: lib/trivoltex_web/live/dashboard_live.ex:2071
 #, elixir-autogen, elixir-format
 msgid "Total Current"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2382
+#: lib/trivoltex_web/live/dashboard_live.ex:3027
 #, elixir-autogen, elixir-format
 msgid "Total Reactive"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2340
+#: lib/trivoltex_web/live/dashboard_live.ex:2985
 #, elixir-autogen, elixir-format
 msgid "Ua (L1)"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2373
+#: lib/trivoltex_web/live/dashboard_live.ex:3018
 #, elixir-autogen, elixir-format
 msgid "Ua–Ub Angle"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2374
+#: lib/trivoltex_web/live/dashboard_live.ex:3019
 #, elixir-autogen, elixir-format
 msgid "Ua–Uc Angle"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2341
+#: lib/trivoltex_web/live/dashboard_live.ex:2986
 #, elixir-autogen, elixir-format
 msgid "Ub (L2)"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2375
+#: lib/trivoltex_web/live/dashboard_live.ex:3020
 #, elixir-autogen, elixir-format
 msgid "Ub–Uc Angle"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2342
+#: lib/trivoltex_web/live/dashboard_live.ex:2987
 #, elixir-autogen, elixir-format
 msgid "Uc (L3)"
 msgstr ""
@@ -766,13 +788,13 @@ msgstr ""
 msgid "Use this form to manage device records in your database."
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1572
-#: lib/trivoltex_web/live/dashboard_live.ex:1677
+#: lib/trivoltex_web/live/dashboard_live.ex:2162
+#: lib/trivoltex_web/live/dashboard_live.ex:2300
 #, elixir-autogen, elixir-format
 msgid "Voltage"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2226
+#: lib/trivoltex_web/live/dashboard_live.ex:2856
 #, elixir-autogen, elixir-format
 msgid "Waiting for telemetry from %{device_name}"
 msgstr ""
@@ -782,402 +804,359 @@ msgstr ""
 msgid "close"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:428
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/overview_live.ex:584
+#, elixir-autogen, elixir-format
 msgid "%{count} active meter"
 msgid_plural "%{count} active meters"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/trivoltex_web/live/overview_live.ex:340
+#: lib/trivoltex_web/live/overview_live.ex:495
 #, elixir-autogen, elixir-format
 msgid "%{date} · Daily Overview"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:696
+#: lib/trivoltex_web/live/overview_live.ex:929
 #, elixir-autogen, elixir-format
 msgid "%{name} Today"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:849
+#: lib/trivoltex_web/live/overview_live.ex:1083
 #, elixir-autogen, elixir-format
 msgid "Balanced"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:28
-#: lib/trivoltex_web/live/overview_live.ex:348
+#: lib/trivoltex_web/live/overview_live.ex:33
+#: lib/trivoltex_web/live/overview_live.ex:503
 #, elixir-autogen, elixir-format
 msgid "Daily Overview"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1428
-#: lib/trivoltex_web/live/dashboard_live.ex:2324
-#: lib/trivoltex_web/live/overview_live.ex:950
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/dashboard_live.ex:2012
+#: lib/trivoltex_web/live/dashboard_live.ex:2969
+#: lib/trivoltex_web/live/overview_live.ex:1200
+#, elixir-autogen, elixir-format
 msgid "Export"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:946
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/overview_live.ex:1196
+#, elixir-autogen, elixir-format
 msgid "Exported"
-msgstr ""
-
-#: lib/trivoltex_web/live/overview_live.ex:523
-#, elixir-autogen, elixir-format
-msgid "Exported Today"
-msgstr ""
-
-#: lib/trivoltex_web/live/overview_live.ex:952
-#, elixir-autogen, elixir-format
-msgid "Grid"
-msgstr ""
-
-#: lib/trivoltex_web/live/overview_live.ex:524
-#: lib/trivoltex_web/live/overview_live.ex:533
-#: lib/trivoltex_web/live/overview_live.ex:948
-#, elixir-autogen, elixir-format
-msgid "Grid Export"
-msgstr ""
-
-#: lib/trivoltex_web/live/overview_live.ex:578
-#: lib/trivoltex_web/live/overview_live.ex:587
-#: lib/trivoltex_web/live/overview_live.ex:949
-#, elixir-autogen, elixir-format
-msgid "Grid Import"
-msgstr ""
-
-#: lib/trivoltex_web/live/overview_live.ex:490
-#, elixir-autogen, elixir-format
-msgid "HISTORICAL"
-msgstr ""
-
-#: lib/trivoltex_web/live/overview_live.ex:795
-#, elixir-autogen, elixir-format
-msgid "Hourly Energy Distribution"
-msgstr ""
-
-#: lib/trivoltex_web/live/dashboard_live.ex:2325
-#: lib/trivoltex_web/live/overview_live.ex:951
-#, elixir-autogen, elixir-format, fuzzy
-msgid "Import"
-msgstr ""
-
-#: lib/trivoltex_web/live/overview_live.ex:947
-#, elixir-autogen, elixir-format, fuzzy
-msgid "Imported"
-msgstr ""
-
-#: lib/trivoltex_web/live/overview_live.ex:577
-#, elixir-autogen, elixir-format
-msgid "Imported Today"
-msgstr ""
-
-#: lib/trivoltex_web/live/overview_live.ex:493
-#, elixir-autogen, elixir-format
-msgid "Live updates paused"
 msgstr ""
 
 #: lib/trivoltex_web/live/overview_live.ex:702
 #, elixir-autogen, elixir-format
+msgid "Exported Today"
+msgstr ""
+
+#: lib/trivoltex_web/live/overview_live.ex:1202
+#, elixir-autogen, elixir-format
+msgid "Grid"
+msgstr ""
+
+#: lib/trivoltex_web/live/overview_live.ex:703
+#: lib/trivoltex_web/live/overview_live.ex:712
+#: lib/trivoltex_web/live/overview_live.ex:1198
+#, elixir-autogen, elixir-format
+msgid "Grid Export"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:258
+#: lib/trivoltex_web/components/energy_chart_components.ex:280
+#: lib/trivoltex_web/live/overview_live.ex:757
+#: lib/trivoltex_web/live/overview_live.ex:766
+#: lib/trivoltex_web/live/overview_live.ex:1199
+#, elixir-autogen, elixir-format
+msgid "Grid Import"
+msgstr ""
+
+#: lib/trivoltex_web/live/overview_live.ex:662
+#, elixir-autogen, elixir-format
+msgid "HISTORICAL"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:2970
+#: lib/trivoltex_web/live/overview_live.ex:1201
+#, elixir-autogen, elixir-format
+msgid "Import"
+msgstr ""
+
+#: lib/trivoltex_web/live/overview_live.ex:1197
+#, elixir-autogen, elixir-format
+msgid "Imported"
+msgstr ""
+
+#: lib/trivoltex_web/live/overview_live.ex:756
+#, elixir-autogen, elixir-format
+msgid "Imported Today"
+msgstr ""
+
+#: lib/trivoltex_web/live/overview_live.ex:665
+#, elixir-autogen, elixir-format
+msgid "Live updates paused"
+msgstr ""
+
+#: lib/trivoltex_web/live/overview_live.ex:935
+#, elixir-autogen, elixir-format
 msgid "Load meter · Consumed"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:953
+#: lib/trivoltex_web/components/energy_chart_components.ex:271
+#: lib/trivoltex_web/components/energy_chart_components.ex:318
+#: lib/trivoltex_web/live/overview_live.ex:1203
 #, elixir-autogen, elixir-format
 msgid "NOW"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:630
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/overview_live.ex:809
+#, elixir-autogen, elixir-format
 msgid "Net Grid Balance"
 msgstr ""
 
 #: lib/trivoltex_web/components/layouts.ex:79
+#: lib/trivoltex_web/live/device_live/index.ex:27
+#: lib/trivoltex_web/live/device_live/show.ex:27
 #, elixir-autogen, elixir-format
 msgid "Overview"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:873
+#: lib/trivoltex_web/live/overview_live.ex:1107
 #, elixir-autogen, elixir-format
 msgid "Register your meters to compare daily grid export, grid import, and load distribution side by side."
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:256
-#: lib/trivoltex_web/live/dashboard_live.ex:1081
-#: lib/trivoltex_web/live/dashboard_live.ex:1303
-#: lib/trivoltex_web/live/dashboard_live.ex:1704
+#: lib/trivoltex_web/components/time_range_components.ex:380
+#: lib/trivoltex_web/components/time_range_components.ex:388
+#: lib/trivoltex_web/live/dashboard_live.ex:1665
+#: lib/trivoltex_web/live/dashboard_live.ex:1887
+#: lib/trivoltex_web/live/dashboard_live.ex:2327
 #, elixir-autogen, elixir-format
 msgid "Today"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2263
+#: lib/trivoltex_web/live/dashboard_live.ex:2893
 #, elixir-autogen, elixir-format
 msgid "%{device_name} did not report any readings between %{range} (%{tz})."
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:352
+#: lib/trivoltex_web/live/overview_live.ex:507
 #, elixir-autogen, elixir-format
 msgid "%{preset} · Overview"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:344
+#: lib/trivoltex_web/live/overview_live.ex:499
 #, elixir-autogen, elixir-format
 msgid "%{range} · Overview"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:276
+#: lib/trivoltex_web/components/time_range_components.ex:408
 #, elixir-autogen, elixir-format
 msgid "1m avg"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:279
+#: lib/trivoltex_web/components/time_range_components.ex:411
 #, elixir-autogen, elixir-format
 msgid "2h avg"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:278
+#: lib/trivoltex_web/components/time_range_components.ex:410
 #, elixir-autogen, elixir-format
 msgid "30m avg"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:277
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/components/time_range_components.ex:409
+#, elixir-autogen, elixir-format
 msgid "5m avg"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:257
+#: lib/trivoltex_web/components/time_range_components.ex:381
 #, elixir-autogen, elixir-format
 msgid "7d"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:944
+#: lib/trivoltex_web/live/overview_live.ex:1194
 #, elixir-autogen, elixir-format
 msgid "Active power distribution curve across all meters"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2331
-#: lib/trivoltex_web/live/overview_live.ex:957
+#: lib/trivoltex_web/components/energy_chart_components.ex:262
+#: lib/trivoltex_web/components/energy_chart_components.ex:294
+#: lib/trivoltex_web/components/energy_chart_components.ex:309
+#: lib/trivoltex_web/live/dashboard_live.ex:2976
+#: lib/trivoltex_web/live/overview_live.ex:1207
 #, elixir-autogen, elixir-format
 msgid "All"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2330
-#: lib/trivoltex_web/live/overview_live.ex:956
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/components/energy_chart_components.ex:266
+#: lib/trivoltex_web/components/energy_chart_components.ex:298
+#: lib/trivoltex_web/components/energy_chart_components.ex:313
+#: lib/trivoltex_web/live/dashboard_live.ex:2975
+#: lib/trivoltex_web/live/overview_live.ex:1206
+#, elixir-autogen, elixir-format
 msgid "All series hidden — click a legend item or All to display"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:242
+#: lib/trivoltex_web/components/time_range_components.ex:364
 #, elixir-autogen, elixir-format
 msgid "Apply"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:481
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/overview_live.ex:650
+#, elixir-autogen, elixir-format
 msgid "Awaiting readings"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:113
-#: lib/trivoltex_web/live/dashboard_live.ex:2278
-#: lib/trivoltex_web/live/overview_live.ex:924
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/dashboard_live.ex:2908
+#: lib/trivoltex_web/live/overview_live.ex:1174
+#, elixir-autogen, elixir-format
 msgid "Back to Live"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:109
+#: lib/trivoltex_web/components/time_range_components.ex:157
 #, elixir-autogen, elixir-format
 msgid "Clear pinned range and resume live telemetry"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2333
-#: lib/trivoltex_web/live/overview_live.ex:959
+#: lib/trivoltex_web/components/energy_chart_components.ex:264
+#: lib/trivoltex_web/components/energy_chart_components.ex:296
+#: lib/trivoltex_web/components/energy_chart_components.ex:311
+#: lib/trivoltex_web/live/dashboard_live.ex:2978
+#: lib/trivoltex_web/live/overview_live.ex:1209
 #, elixir-autogen, elixir-format
 msgid "Click to isolate"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2334
-#: lib/trivoltex_web/live/overview_live.ex:960
+#: lib/trivoltex_web/components/energy_chart_components.ex:265
+#: lib/trivoltex_web/components/energy_chart_components.ex:297
+#: lib/trivoltex_web/components/energy_chart_components.ex:312
+#: lib/trivoltex_web/live/dashboard_live.ex:2979
+#: lib/trivoltex_web/live/overview_live.ex:1210
 #, elixir-autogen, elixir-format
 msgid "Click to toggle"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:146
-#, elixir-autogen, elixir-format
-msgid "Close custom range picker"
-msgstr ""
-
-#: lib/trivoltex_web/components/time_range_components.ex:87
-#, elixir-autogen, elixir-format
-msgid "Custom"
-msgstr ""
-
-#: lib/trivoltex_web/components/time_range_components.ex:136
-#, elixir-autogen, elixir-format
-msgid "Custom Time Range"
-msgstr ""
-
-#: lib/trivoltex_web/components/time_range_components.ex:128
-#, elixir-autogen, elixir-format
-msgid "Custom time range"
-msgstr ""
-
-#: lib/trivoltex_web/live/overview_live.ex:794
-#, elixir-autogen, elixir-format, fuzzy
-msgid "Daily Energy Distribution"
-msgstr ""
-
-#: lib/trivoltex_web/live/overview_live.ex:803
-#, elixir-autogen, elixir-format
-msgid "Daily deltas"
-msgstr ""
-
-#: lib/trivoltex_web/live/overview_live.ex:505
+#: lib/trivoltex_web/live/overview_live.ex:683
 #, elixir-autogen, elixir-format
 msgid "Energy Overview"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:787
+#: lib/trivoltex_web/live/overview_live.ex:1195
 #, elixir-autogen, elixir-format
-msgid "Energy delta distribution"
-msgstr ""
-
-#: lib/trivoltex_web/live/overview_live.ex:945
-#, elixir-autogen, elixir-format, fuzzy
 msgid "Energy distribution grouped bar chart in kilowatt-hours"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:509
+#: lib/trivoltex_web/live/overview_live.ex:687
 #, elixir-autogen, elixir-format
 msgid "Energy summary by meter"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:261
+#: lib/trivoltex_web/components/time_range_components.ex:393
 #, elixir-autogen, elixir-format
 msgid "Enter both From and To timestamps (YYYY-MM-DD HH:mm)."
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:934
+#: lib/trivoltex_web/live/overview_live.ex:1184
 #, elixir-autogen, elixir-format
 msgid "Expand to 7d"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:184
+#: lib/trivoltex_web/components/time_range_components.ex:306
 #, elixir-autogen, elixir-format
 msgid "From"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:270
+#: lib/trivoltex_web/components/time_range_components.ex:402
 #, elixir-autogen, elixir-format
 msgid "From timestamp must be earlier than To timestamp."
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:804
-#, elixir-autogen, elixir-format
-msgid "Hourly deltas"
-msgstr ""
-
-#: lib/trivoltex_web/components/time_range_components.ex:264
+#: lib/trivoltex_web/components/time_range_components.ex:396
 #, elixir-autogen, elixir-format
 msgid "Invalid From timestamp. Use YYYY-MM-DD HH:mm."
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:267
+#: lib/trivoltex_web/components/time_range_components.ex:399
 #, elixir-autogen, elixir-format
 msgid "Invalid To timestamp. Use YYYY-MM-DD HH:mm."
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:273
+#: lib/trivoltex_web/components/time_range_components.ex:405
 #, elixir-autogen, elixir-format
 msgid "Invalid time range. Use YYYY-MM-DD HH:mm with From earlier than To."
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:954
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/overview_live.ex:1204
+#, elixir-autogen, elixir-format
 msgid "No active power samples recorded in this range"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:955
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/overview_live.ex:1205
+#, elixir-autogen, elixir-format
 msgid "No energy counter deltas recorded in this range"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:908
+#: lib/trivoltex_web/live/overview_live.ex:1155
 #, elixir-autogen, elixir-format
 msgid "No meters pushed telemetry during %{range} (%{tz}). Select another preset or return to live."
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:952
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/dashboard_live.ex:1489
+#, elixir-autogen, elixir-format
 msgid "No readings in range"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:898
+#: lib/trivoltex_web/live/overview_live.ex:1136
 #, elixir-autogen, elixir-format
 msgid "No readings recorded in this time range"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2260
+#: lib/trivoltex_web/live/dashboard_live.ex:2890
 #, elixir-autogen, elixir-format
 msgid "No telemetry recorded in this time range"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:811
-#, elixir-autogen, elixir-format, fuzzy
-msgid "Per day"
-msgstr ""
-
-#: lib/trivoltex_web/live/overview_live.ex:812
-#, elixir-autogen, elixir-format
-msgid "Per hour"
-msgstr ""
-
-#: lib/trivoltex_web/components/time_range_components.ex:102
+#: lib/trivoltex_web/components/time_range_components.ex:100
 #, elixir-autogen, elixir-format
 msgid "Pinned"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:759
+#: lib/trivoltex_web/components/chart_inspector_components.ex:635
+#: lib/trivoltex_web/live/overview_live.ex:1027
 #, elixir-autogen, elixir-format
 msgid "Power Distribution"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:753
+#: lib/trivoltex_web/live/overview_live.ex:1021
 #, elixir-autogen, elixir-format
 msgid "Power distribution curve"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:275
+#: lib/trivoltex_web/components/time_range_components.ex:407
 #, elixir-autogen, elixir-format
 msgid "Raw"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:60
-#, elixir-autogen, elixir-format
-msgid "Select custom date and time range"
-msgstr ""
-
-#: lib/trivoltex_web/live/dashboard_live.ex:2332
-#: lib/trivoltex_web/live/overview_live.ex:958
+#: lib/trivoltex_web/components/energy_chart_components.ex:263
+#: lib/trivoltex_web/components/energy_chart_components.ex:295
+#: lib/trivoltex_web/components/energy_chart_components.ex:310
+#: lib/trivoltex_web/live/dashboard_live.ex:2977
+#: lib/trivoltex_web/live/overview_live.ex:1208
 #, elixir-autogen, elixir-format
 msgid "Show all series"
 msgstr ""
 
-#: lib/trivoltex_web/live/overview_live.ex:902
-#, elixir-autogen, elixir-format, fuzzy
-msgid "Subscribed to live meter readings (%{range}, %{tz}). Summary cards, power curves, and energy delta bars will appear automatically as meters report."
-msgstr ""
-
-#: lib/trivoltex_web/live/overview_live.ex:409
+#: lib/trivoltex_web/live/overview_live.ex:565
 #, elixir-autogen, elixir-format
 msgid "Time range navigation and overview status"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:31
+#: lib/trivoltex_web/components/time_range_components.ex:182
 #, elixir-autogen, elixir-format
 msgid "Time range presets"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:203
+#: lib/trivoltex_web/components/time_range_components.ex:325
 #, elixir-autogen, elixir-format
 msgid "To"
 msgstr ""
@@ -1192,52 +1171,53 @@ msgstr ""
 msgid "Billing Cycle Day"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1555
+#: lib/trivoltex_web/live/dashboard_live.ex:2145
 #, elixir-autogen, elixir-format
 msgid "Chart metric"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1101
-#: lib/trivoltex_web/live/dashboard_live.ex:1130
-#: lib/trivoltex_web/live/dashboard_live.ex:1167
-#: lib/trivoltex_web/live/dashboard_live.ex:1196
-#: lib/trivoltex_web/live/dashboard_live.ex:1315
-#: lib/trivoltex_web/live/dashboard_live.ex:1342
-#: lib/trivoltex_web/live/overview_live.ex:550
-#: lib/trivoltex_web/live/overview_live.ex:604
-#: lib/trivoltex_web/live/overview_live.ex:671
+#: lib/trivoltex_web/live/dashboard_live.ex:1685
+#: lib/trivoltex_web/live/dashboard_live.ex:1714
+#: lib/trivoltex_web/live/dashboard_live.ex:1751
+#: lib/trivoltex_web/live/dashboard_live.ex:1780
+#: lib/trivoltex_web/live/dashboard_live.ex:1899
+#: lib/trivoltex_web/live/dashboard_live.ex:1926
 #: lib/trivoltex_web/live/overview_live.ex:729
+#: lib/trivoltex_web/live/overview_live.ex:783
+#: lib/trivoltex_web/live/overview_live.ex:850
+#: lib/trivoltex_web/live/overview_live.ex:897
+#: lib/trivoltex_web/live/overview_live.ex:962
 #, elixir-autogen, elixir-format
 msgid "Est. %{amount}"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1786
-#: lib/trivoltex_web/live/dashboard_live.ex:1919
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/dashboard_live.ex:2409
+#: lib/trivoltex_web/live/dashboard_live.ex:2542
+#, elixir-autogen, elixir-format
 msgid "Exp"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2344
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/dashboard_live.ex:2989
+#, elixir-autogen, elixir-format
 msgid "Ia (L1)"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2345
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/dashboard_live.ex:2990
+#, elixir-autogen, elixir-format
 msgid "Ib (L2)"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2346
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/dashboard_live.ex:2991
+#, elixir-autogen, elixir-format
 msgid "Ic (L3)"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1065
+#: lib/trivoltex_web/live/dashboard_live.ex:1649
 #, elixir-autogen, elixir-format
 msgid "Last Cycle"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1064
+#: lib/trivoltex_web/live/dashboard_live.ex:1648
 #, elixir-autogen, elixir-format
 msgid "Last Month"
 msgstr ""
@@ -1247,8 +1227,8 @@ msgstr ""
 msgid "Nominal Voltage"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1242
-#: lib/trivoltex_web/live/dashboard_live.ex:1386
+#: lib/trivoltex_web/live/dashboard_live.ex:1826
+#: lib/trivoltex_web/live/dashboard_live.ex:1970
 #, elixir-autogen, elixir-format
 msgid "Odometer"
 msgstr ""
@@ -1258,37 +1238,39 @@ msgstr ""
 msgid "PF Alert Threshold"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2348
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/dashboard_live.ex:2993
+#, elixir-autogen, elixir-format
 msgid "PFa (L1)"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2349
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/dashboard_live.ex:2994
+#, elixir-autogen, elixir-format
 msgid "PFb (L2)"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2350
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/dashboard_live.ex:2995
+#, elixir-autogen, elixir-format
 msgid "PFc (L3)"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2287
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/components/chart_inspector_components.ex:890
+#: lib/trivoltex_web/live/dashboard_live.ex:2917
+#, elixir-autogen, elixir-format
 msgid "Power Factor Trend"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2323
+#: lib/trivoltex_web/live/dashboard_live.ex:2968
 #, elixir-autogen, elixir-format
 msgid "Power factor time series chart"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2286
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/components/chart_inspector_components.ex:810
+#: lib/trivoltex_web/live/dashboard_live.ex:2916
+#, elixir-autogen, elixir-format
 msgid "RMS Current Trend"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2322
+#: lib/trivoltex_web/live/dashboard_live.ex:2967
 #, elixir-autogen, elixir-format
 msgid "RMS current time series chart"
 msgstr ""
@@ -1322,7 +1304,7 @@ msgstr ""
 msgid "Settings saved and applied across open dashboards."
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2347
+#: lib/trivoltex_web/live/dashboard_live.ex:2992
 #, elixir-autogen, elixir-format
 msgid "System PF"
 msgstr ""
@@ -1332,28 +1314,28 @@ msgstr ""
 msgid "Tariff & Billing"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1060
+#: lib/trivoltex_web/live/dashboard_live.ex:1644
 #, elixir-autogen, elixir-format
 msgid "This Cycle"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1059
+#: lib/trivoltex_web/live/dashboard_live.ex:1643
 #, elixir-autogen, elixir-format
 msgid "This Month"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:2343
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/dashboard_live.ex:2988
+#, elixir-autogen, elixir-format
 msgid "Total It"
 msgstr ""
 
 #: lib/trivoltex_web/live/settings_live.ex:119
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Configure currency, energy tariffs, billing cycle boundaries, and electrical analysis thresholds."
 msgstr ""
 
 #: lib/trivoltex_web/live/settings_live.ex:247
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Controls power factor alerts, voltage tolerance bands, and inactive phase detection."
 msgstr ""
 
@@ -1363,17 +1345,17 @@ msgid "Currency (ISO 4217)"
 msgstr ""
 
 #: lib/trivoltex_web/live/settings_live.ex:184
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Day of month (1–28) for cycle rollups; day 1 uses calendar months."
 msgstr ""
 
 #: lib/trivoltex_web/live/settings_live.ex:200
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Effective per-kWh tariff for imported or consumed energy."
 msgstr ""
 
 #: lib/trivoltex_web/live/settings_live.ex:244
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Electrical Thresholds"
 msgstr ""
 
@@ -1383,7 +1365,7 @@ msgid "Export Rate (%{symbol}/kWh)"
 msgstr ""
 
 #: lib/trivoltex_web/live/settings_live.ex:265
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Flags |PF| below this cutoff (0.01–1.00); ignores export sign."
 msgstr ""
 
@@ -1393,7 +1375,7 @@ msgid "Hides phases below this RMS voltage; set to 0 to show all phases."
 msgstr ""
 
 #: lib/trivoltex_web/live/settings_live.ex:196
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Import Rate (%{symbol}/kWh)"
 msgstr ""
 
@@ -1402,8 +1384,8 @@ msgstr ""
 msgid "Inactive Phase Cutoff (V)"
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1996
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/dashboard_live.ex:2619
+#, elixir-autogen, elixir-format
 msgid "Inactive channels (< %{cutoff} V):"
 msgstr ""
 
@@ -1413,12 +1395,12 @@ msgid "Leave blank to mirror Import Rate 1:1 for exported energy."
 msgstr ""
 
 #: lib/trivoltex_web/live/settings_live.ex:229
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Monetary figures are energy-only estimates (excluding fixed availability charges and public lighting)."
 msgstr ""
 
-#: lib/trivoltex_web/live/dashboard_live.ex:1980
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/live/dashboard_live.ex:2603
+#, elixir-autogen, elixir-format
 msgid "No energized phase channels detected (all phase RMS voltages are below %{cutoff} V or unreported)."
 msgstr ""
 
@@ -1428,7 +1410,7 @@ msgid "Sets voltage compliance tolerance bands on trend charts."
 msgstr ""
 
 #: lib/trivoltex_web/live/settings_live.ex:152
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Used to calculate estimated energy costs and billing cycle rollups across dashboards."
 msgstr ""
 
@@ -1522,42 +1504,918 @@ msgstr ""
 msgid "US Dollar"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:172
+#: lib/trivoltex_web/components/time_range_components.ex:292
 #, elixir-autogen, elixir-format
 msgid "Click start and end dates"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:168
+#: lib/trivoltex_web/components/time_range_components.ex:288
 #, elixir-autogen, elixir-format
 msgid "Last 7 days"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:170
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/components/time_range_components.ex:290
+#, elixir-autogen, elixir-format
 msgid "Last month"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:166
+#: lib/trivoltex_web/components/time_range_components.ex:286
 #, elixir-autogen, elixir-format
 msgid "Next month"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:165
+#: lib/trivoltex_web/components/time_range_components.ex:285
 #, elixir-autogen, elixir-format
 msgid "Previous month"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:171
+#: lib/trivoltex_web/components/time_range_components.ex:291
 #, elixir-autogen, elixir-format
 msgid "Select end date"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:169
-#, elixir-autogen, elixir-format, fuzzy
+#: lib/trivoltex_web/components/time_range_components.ex:289
+#, elixir-autogen, elixir-format
 msgid "This month"
 msgstr ""
 
-#: lib/trivoltex_web/components/time_range_components.ex:167
+#: lib/trivoltex_web/components/time_range_components.ex:287
 #, elixir-autogen, elixir-format
 msgid "Yesterday"
+msgstr ""
+
+#: lib/trivoltex_web/live/overview_live.ex:1142
+#, elixir-autogen, elixir-format
+msgid "%{count} active meter reported in this range but is marked as excluded from Overview. Update its settings in Devices or inspect it in Telemetry."
+msgid_plural "%{count} active meters reported in this range but are marked as excluded from Overview. Update their settings in Devices or inspect them in Telemetry."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:307
+#, elixir-autogen, elixir-format
+msgid "Active Injection"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:52
+#, elixir-autogen, elixir-format
+msgid "Aggregated across %{count} consumption meters"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:206
+#, elixir-autogen, elixir-format
+msgid "Aggregated across %{count} generation meter"
+msgid_plural "Aggregated across %{count} generation meters"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/trivoltex_web/live/overview_live.ex:1135
+#, elixir-autogen, elixir-format
+msgid "All active meters are excluded from Overview"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/index.ex:81
+#, elixir-autogen, elixir-format
+msgid "Auto"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/form.ex:117
+#: lib/trivoltex_web/live/device_live/show.ex:47
+#, elixir-autogen, elixir-format
+msgid "Auto-detect from readings"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:291
+#, elixir-autogen, elixir-format
+msgid "Balance"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/index.ex:78
+#, elixir-autogen, elixir-format
+msgid "Bidirectional"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/form.ex:118
+#: lib/trivoltex_web/live/device_live/show.ex:44
+#, elixir-autogen, elixir-format
+msgid "Bidirectional (Grid Entrance)"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:149
+#, elixir-autogen, elixir-format
+msgid "Bidirectional meter: grid import (ept_c) pauses while exporting solar surplus."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:454
+#: lib/trivoltex_web/components/energy_chart_components.ex:238
+#, elixir-autogen, elixir-format
+msgid "Consumed Energy by Phase"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:290
+#, elixir-autogen, elixir-format
+msgid "Consumed by Phase"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/index.ex:80
+#, elixir-autogen, elixir-format
+msgid "Consumption"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/form.ex:120
+#: lib/trivoltex_web/live/device_live/show.ex:46
+#, elixir-autogen, elixir-format
+msgid "Consumption (Load Circuit)"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:293
+#, elixir-autogen, elixir-format
+msgid "Deficit"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/form.ex:32
+#, elixir-autogen, elixir-format
+msgid "Disable for isolated sub-panels or auxiliary loads that should remain visible in Telemetry without aggregating into Overview."
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:300
+#, elixir-autogen, elixir-format
+msgid "Energy time series chart"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/index.ex:35
+#: lib/trivoltex_web/live/device_live/show.ex:28
+#, elixir-autogen, elixir-format
+msgid "Excluded"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:288
+#, elixir-autogen, elixir-format
+msgid "Gen vs. Load"
+msgstr ""
+
+#: lib/trivoltex_web/live/overview_live.ex:870
+#, elixir-autogen, elixir-format
+msgid "Generated Today"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/index.ex:79
+#: lib/trivoltex_web/live/overview_live.ex:880
+#, elixir-autogen, elixir-format
+msgid "Generation"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/form.ex:119
+#: lib/trivoltex_web/live/device_live/show.ex:45
+#, elixir-autogen, elixir-format
+msgid "Generation (Inverter Output)"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:315
+#, elixir-autogen, elixir-format
+msgid "Generation active and reactive power time series chart"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:515
+#: lib/trivoltex_web/components/energy_chart_components.ex:250
+#, elixir-autogen, elixir-format
+msgid "Generation — Active & Reactive Power"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:362
+#: lib/trivoltex_web/components/energy_chart_components.ex:235
+#, elixir-autogen, elixir-format
+msgid "Grid Import (Total & Per Phase)"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:279
+#, elixir-autogen, elixir-format
+msgid "Grid Injection"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:456
+#: lib/trivoltex_web/components/chart_inspector_components.ex:460
+#: lib/trivoltex_web/components/energy_chart_components.ex:240
+#: lib/trivoltex_web/components/energy_chart_components.ex:247
+#, elixir-autogen, elixir-format
+msgid "Grid Injection vs. Grid Import"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:516
+#: lib/trivoltex_web/components/energy_chart_components.ex:253
+#, elixir-autogen, elixir-format
+msgid "Grid Injection — Active & Reactive Power"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/form.ex:29
+#, elixir-autogen, elixir-format
+msgid "Include in Overview summary"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/index.ex:35
+#: lib/trivoltex_web/live/device_live/show.ex:28
+#, elixir-autogen, elixir-format
+msgid "Included"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:455
+#: lib/trivoltex_web/components/energy_chart_components.ex:239
+#, elixir-autogen, elixir-format
+msgid "Injected Energy by Phase"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:289
+#, elixir-autogen, elixir-format
+msgid "Injected by Phase"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:287
+#, elixir-autogen, elixir-format
+msgid "Injection vs. Import"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:281
+#, elixir-autogen, elixir-format
+msgid "Load Consumption"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:363
+#: lib/trivoltex_web/components/energy_chart_components.ex:236
+#, elixir-autogen, elixir-format
+msgid "Load Consumption (Total & Per Phase)"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:459
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1026
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1056
+#: lib/trivoltex_web/components/energy_chart_components.ex:246
+#, elixir-autogen, elixir-format
+msgid "Load Consumption Energy"
+msgstr ""
+
+#: lib/trivoltex_web/live/overview_live.ex:1164
+#, elixir-autogen, elixir-format
+msgid "Manage Devices"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/form.ex:23
+#: lib/trivoltex_web/live/device_live/show.ex:26
+#, elixir-autogen, elixir-format
+msgid "Meter Role"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:128
+#, elixir-autogen, elixir-format
+msgid "Meter odometer deltas (0.01 kWh step resolution)"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:267
+#, elixir-autogen, elixir-format
+msgid "No consumption samples recorded in this range"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:299
+#, elixir-autogen, elixir-format
+msgid "No generation or consumption data recorded in this range"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:314
+#, elixir-autogen, elixir-format
+msgid "No generation power samples recorded in this range"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:282
+#: lib/trivoltex_web/live/overview_live.ex:871
+#, elixir-autogen, elixir-format
+msgid "PV Generation"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:458
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1015
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1041
+#: lib/trivoltex_web/components/energy_chart_components.ex:245
+#, elixir-autogen, elixir-format
+msgid "PV Generation Energy"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:308
+#, elixir-autogen, elixir-format
+msgid "Reactive Power"
+msgstr ""
+
+#: lib/trivoltex_web/live/device_live/index.ex:26
+#, elixir-autogen, elixir-format
+msgid "Role"
+msgstr ""
+
+#: lib/trivoltex_web/live/overview_live.ex:1149
+#, elixir-autogen, elixir-format
+msgid "Subscribed to live meter readings (%{range}, %{tz}). Summary cards and trend charts will appear automatically as meters report."
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:292
+#, elixir-autogen, elixir-format
+msgid "Surplus"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:257
+#: lib/trivoltex_web/components/energy_chart_components.ex:278
+#, elixir-autogen, elixir-format
+msgid "Total Consumption"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:277
+#, elixir-autogen, elixir-format
+msgid "Total Generation"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:457
+#: lib/trivoltex_web/components/energy_chart_components.ex:243
+#, elixir-autogen, elixir-format
+msgid "Total Generation vs. Load Consumption"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:268
+#, elixir-autogen, elixir-format
+msgid "Total consumption and per-phase active power line chart"
+msgstr ""
+
+#: lib/trivoltex_web/components/energy_chart_components.ex:69
+#, elixir-autogen, elixir-format
+msgid "Utility grid import only (pt > 0); drops to 0 W during solar injection."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:96
+#, elixir-autogen, elixir-format
+msgid "%{count} datapoint"
+msgid_plural "%{count} datapoints"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:546
+#, elixir-autogen, elixir-format
+msgid "Absolute total active power (|pt|) generated directly by the dedicated generation meter."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:576
+#, elixir-autogen, elixir-format
+msgid "Active (W)"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:537
+#, elixir-autogen, elixir-format
+msgid "Active Generation"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:538
+#, elixir-autogen, elixir-format
+msgid "Active Grid Injection"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1120
+#, elixir-autogen, elixir-format
+msgid "Balance (kWh)"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:74
+#, elixir-autogen, elixir-format
+msgid "Chart datapoint inspector"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:115
+#, elixir-autogen, elixir-format
+msgid "Close chart inspector"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:767
+#, elixir-autogen, elixir-format
+msgid "Combined total RMS electrical current across all phases reported by the meter."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:637
+#, elixir-autogen, elixir-format
+msgid "Compares net active power curves (pt) side by side across all active meters included in Overview without summing across circuits."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:471
+#, elixir-autogen, elixir-format
+msgid "Computes interval energy deltas (kWh) comparing dedicated PV generation meters against load consumption circuits."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:481
+#, elixir-autogen, elixir-format
+msgid "Computes interval energy deltas (kWh) consumed across the monitored load."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:466
+#, elixir-autogen, elixir-format
+msgid "Computes interval energy deltas (kWh) from bidirectional odometer registers, contrasting utility grid injection against grid import."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:476
+#, elixir-autogen, elixir-format
+msgid "Computes interval energy deltas (kWh) produced by the dedicated generation meter."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1115
+#, elixir-autogen, elixir-format
+msgid "Consumed (kWh)"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1031
+#, elixir-autogen, elixir-format
+msgid "Cumulative active energy consumed by monitored load circuits, plotted as interval odometer deltas."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1061
+#, elixir-autogen, elixir-format
+msgid "Cumulative active energy drawn by the load circuit, plotted as per-interval odometer deltas."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1046
+#, elixir-autogen, elixir-format
+msgid "Cumulative active energy generated by the dedicated solar meter, plotted as interval odometer deltas."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:994
+#, elixir-autogen, elixir-format
+msgid "Cumulative active energy injected into the utility grid, plotted as per-interval odometer deltas (Δ ept_g)."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1020
+#, elixir-autogen, elixir-format
+msgid "Cumulative active energy produced by the generation meter, plotted as interval odometer deltas."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1005
+#, elixir-autogen, elixir-format
+msgid "Cumulative active energy supplied by the utility grid, plotted as per-interval odometer deltas (Δ ept_c)."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:164
+#, elixir-autogen, elixir-format
+msgid "Datapoints"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1388
+#: lib/trivoltex_web/live/overview_live.ex:605
+#, elixir-autogen, elixir-format
+msgid "Download raw readings for this period as CSV"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1392
+#: lib/trivoltex_web/live/overview_live.ex:609
+#, elixir-autogen, elixir-format
+msgid "Export CSV"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:336
+#, elixir-autogen, elixir-format
+msgid "Export raw CSV for period"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1110
+#, elixir-autogen, elixir-format
+msgid "Generated (kWh)"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1000
+#, elixir-autogen, elixir-format
+msgid "Grid Import Energy"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:989
+#, elixir-autogen, elixir-format
+msgid "Grid Injection Energy"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1114
+#, elixir-autogen, elixir-format
+msgid "Imported (kWh)"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:707
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1297
+#, elixir-autogen, elixir-format
+msgid "Inactive Phase Gate"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1109
+#, elixir-autogen, elixir-format
+msgid "Injected (kWh)"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:38
+#, elixir-autogen, elixir-format
+msgid "Inspect chart datapoints"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:39
+#, elixir-autogen, elixir-format
+msgid "Inspect datapoints & register definitions"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:126
+#, elixir-autogen, elixir-format
+msgid "Inspector views"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:685
+#, elixir-autogen, elixir-format
+msgid "Instantaneous active power on Phase A (L1), signed by power flow direction."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:694
+#, elixir-autogen, elixir-format
+msgid "Instantaneous active power on Phase B (L2), signed by power flow direction."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:703
+#, elixir-autogen, elixir-format
+msgid "Instantaneous active power on Phase C (L3), signed by power flow direction."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:550
+#, elixir-autogen, elixir-format
+msgid "Inverted total active power clamped to export intervals (max(-pt, 0)) showing surplus injected into the grid."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:959
+#, elixir-autogen, elixir-format
+msgid "Monitors line-to-neutral RMS voltage (V) on each energized phase relative to configured compliance bounds."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:812
+#, elixir-autogen, elixir-format
+msgid "Monitors per-phase and total RMS current (A) to surface phase imbalance and conductor loading."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:620
+#, elixir-autogen, elixir-format
+msgid "Net Active Power (per meter)"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:673
+#, elixir-autogen, elixir-format
+msgid "Net three-phase active power across all phases; positive values import from the grid and negative values export surplus."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:263
+#, elixir-autogen, elixir-format
+msgid "No datapoints plotted in the selected time range."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:405
+#, elixir-autogen, elixir-format
+msgid "Non-negative active power drawn on Phase A (L1) while energized."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:412
+#, elixir-autogen, elixir-format
+msgid "Non-negative active power drawn on Phase B (L2) while energized."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:419
+#, elixir-autogen, elixir-format
+msgid "Non-negative active power drawn on Phase C (L3) while energized."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:520
+#, elixir-autogen, elixir-format
+msgid "Overlays active generation power (W / kW) and reactive power (VAr / kVAr) on aligned dual axes sharing a 0 baseline."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:524
+#, elixir-autogen, elixir-format
+msgid "Overlays grid-injected active power (W / kW) and reactive power (VAr / kVAr) gated strictly to export intervals (pt < 0)."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1082
+#, elixir-autogen, elixir-format
+msgid "Per-Phase Consumed Energy"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1071
+#, elixir-autogen, elixir-format
+msgid "Per-Phase Injected Energy"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1087
+#, elixir-autogen, elixir-format
+msgid "Per-phase cumulative consumed energy counters powering the Consumed by Phase breakdown tab."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1076
+#, elixir-autogen, elixir-format
+msgid "Per-phase cumulative injected energy counters powering the Injected by Phase breakdown tab."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:403
+#: lib/trivoltex_web/components/chart_inspector_components.ex:680
+#, elixir-autogen, elixir-format
+msgid "Phase A Active Power"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:847
+#, elixir-autogen, elixir-format
+msgid "Phase A Power Factor"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:773
+#, elixir-autogen, elixir-format
+msgid "Phase A RMS Current"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:915
+#, elixir-autogen, elixir-format
+msgid "Phase A RMS Voltage"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:410
+#: lib/trivoltex_web/components/chart_inspector_components.ex:689
+#, elixir-autogen, elixir-format
+msgid "Phase B Active Power"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:858
+#, elixir-autogen, elixir-format
+msgid "Phase B Power Factor"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:782
+#, elixir-autogen, elixir-format
+msgid "Phase B RMS Current"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:926
+#, elixir-autogen, elixir-format
+msgid "Phase B RMS Voltage"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:417
+#: lib/trivoltex_web/components/chart_inspector_components.ex:698
+#, elixir-autogen, elixir-format
+msgid "Phase C Active Power"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:869
+#, elixir-autogen, elixir-format
+msgid "Phase C Power Factor"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:791
+#, elixir-autogen, elixir-format
+msgid "Phase C RMS Current"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:937
+#, elixir-autogen, elixir-format
+msgid "Phase C RMS Voltage"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1302
+#, elixir-autogen, elixir-format
+msgid "Phase RMS voltages (uarms, ubrms, ucrms) filter out unenergized channels below the configured cutoff."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:712
+#, elixir-autogen, elixir-format
+msgid "Phase RMS voltages (uarms, ubrms, ucrms) suppress unenergized phase curves below the configured threshold."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:371
+#, elixir-autogen, elixir-format
+msgid "Plots active electrical load power (W / kW) across the total circuit and each energized phase channel."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:367
+#, elixir-autogen, elixir-format
+msgid "Plots utility grid import power (W / kW) clamped to non-negative values; drops to 0 W whenever solar surplus is exported."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:852
+#, elixir-autogen, elixir-format
+msgid "Power factor on Phase A (L1), where a negative sign indicates export quadrant flow."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:863
+#, elixir-autogen, elixir-format
+msgid "Power factor on Phase B (L2), where a negative sign indicates export quadrant flow."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:874
+#, elixir-autogen, elixir-format
+msgid "Power factor on Phase C (L3), where a negative sign indicates export quadrant flow."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:841
+#, elixir-autogen, elixir-format
+msgid "Ratio of total active to apparent power; magnitudes below the alert threshold highlight reactive losses."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:577
+#, elixir-autogen, elixir-format
+msgid "Reactive (VAr)"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:208
+#, elixir-autogen, elixir-format
+msgid "Registers & Variables Used"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:270
+#, elixir-autogen, elixir-format
+msgid "Showing latest %{shown} of %{total} plotted datapoints."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:625
+#, elixir-autogen, elixir-format
+msgid "Signed net active power plotted independently for each included meter; negative values shade emerald (export) and positive values shade amber (import)."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:564
+#, elixir-autogen, elixir-format
+msgid "Signed total reactive power exchanged by the solar inverter alongside active generation."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:568
+#, elixir-autogen, elixir-format
+msgid "Signed total reactive power sampled strictly during active grid injection (pt < 0) so nighttime load VAr is excluded."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:193
+#, elixir-autogen, elixir-format
+msgid "Source:"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:836
+#, elixir-autogen, elixir-format
+msgid "System Power Factor"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:282
+#, elixir-autogen, elixir-format
+msgid "Timestamp"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:1156
+#, elixir-autogen, elixir-format
+msgid "Total (kWh)"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:392
+#: lib/trivoltex_web/components/chart_inspector_components.ex:668
+#, elixir-autogen, elixir-format
+msgid "Total Active Power"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:391
+#, elixir-autogen, elixir-format
+msgid "Total Grid Import"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:762
+#, elixir-autogen, elixir-format
+msgid "Total RMS Current"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:557
+#, elixir-autogen, elixir-format
+msgid "Total Reactive Power"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:378
+#, elixir-autogen, elixir-format
+msgid "Total active power clamped to positive values (max(pt, 0)) to isolate utility grid import."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:382
+#, elixir-autogen, elixir-format
+msgid "Total active power consumed across all energized phases of the monitored load."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:729
+#, elixir-autogen, elixir-format
+msgid "Tracks signed total and per-phase active power (W / kW) for the selected meter over the active time window."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:892
+#, elixir-autogen, elixir-format
+msgid "Tracks system and per-phase power factor against the configured threshold to diagnose reactive demand."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:778
+#, elixir-autogen, elixir-format
+msgid "True RMS electrical current flowing through the Phase A (L1) conductor."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:787
+#, elixir-autogen, elixir-format
+msgid "True RMS electrical current flowing through the Phase B (L2) conductor."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:796
+#, elixir-autogen, elixir-format
+msgid "True RMS electrical current flowing through the Phase C (L3) conductor."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:920
+#, elixir-autogen, elixir-format
+msgid "True RMS line-to-neutral voltage on Phase A (L1) checked against nominal compliance bands."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:931
+#, elixir-autogen, elixir-format
+msgid "True RMS line-to-neutral voltage on Phase B (L2) checked against nominal compliance bands."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:942
+#, elixir-autogen, elixir-format
+msgid "True RMS line-to-neutral voltage on Phase C (L3) checked against nominal compliance bands."
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:339
+#, elixir-autogen, elixir-format
+msgid "Values reflect current chart aggregation"
+msgstr ""
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:144
+#, elixir-autogen, elixir-format
+msgid "Variables"
+msgstr ""
+
+#: lib/trivoltex_web/components/time_range_components.ex:161
+#, elixir-autogen, elixir-format
+msgid "Live"
+msgstr ""
+
+#: lib/trivoltex_web/components/time_range_components.ex:385
+#, elixir-autogen, elixir-format
+msgid "Past 1 Hour"
+msgstr ""
+
+#: lib/trivoltex_web/components/time_range_components.ex:384
+#, elixir-autogen, elixir-format
+msgid "Past 15 Minutes"
+msgstr ""
+
+#: lib/trivoltex_web/components/time_range_components.ex:387
+#, elixir-autogen, elixir-format
+msgid "Past 24 Hours"
+msgstr ""
+
+#: lib/trivoltex_web/components/time_range_components.ex:386
+#, elixir-autogen, elixir-format
+msgid "Past 6 Hours"
+msgstr ""
+
+#: lib/trivoltex_web/components/time_range_components.ex:389
+#, elixir-autogen, elixir-format
+msgid "Past 7 Days"
+msgstr ""
+
+#: lib/trivoltex_web/components/time_range_components.ex:96
+#, elixir-autogen, elixir-format
+msgid "Pinned historical range"
+msgstr ""
+
+#: lib/trivoltex_web/components/time_range_components.ex:169
+#, elixir-autogen, elixir-format
+msgid "Select time range"
+msgstr ""
+
+#: lib/trivoltex_web/components/time_range_components.ex:77
+#, elixir-autogen, elixir-format
+msgid "Select time range preset or custom dates"
+msgstr ""
+
+#: lib/trivoltex_web/components/time_range_components.ex:62
+#: lib/trivoltex_web/components/time_range_components.ex:63
+#, elixir-autogen, elixir-format
+msgid "Step backward one period"
+msgstr ""
+
+#: lib/trivoltex_web/components/time_range_components.ex:136
+#: lib/trivoltex_web/components/time_range_components.ex:137
+#, elixir-autogen, elixir-format
+msgid "Step forward one period"
+msgstr ""
+
+#: lib/trivoltex_web/components/time_range_components.ex:41
+#, elixir-autogen, elixir-format
+msgid "Time range selector"
+msgstr ""
+
+#: lib/trivoltex_web/components/time_range_components.ex:240
+#, elixir-autogen, elixir-format
+msgid "Custom"
+msgstr ""
+
+#: lib/trivoltex_web/components/time_range_components.ex:256
+#, elixir-autogen, elixir-format
+msgid "Timezone"
+msgstr ""
+
+#: lib/trivoltex_web/live/dashboard_live.ex:1548
+#, elixir-autogen, elixir-format
+msgid "Per-phase active power"
 msgstr ""
