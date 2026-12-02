@@ -18,6 +18,8 @@ defmodule Trivoltex.Energy.Reading do
     yuaub yuauc yubuc
     tpsd
     ept_g ept_c
+    epa_c epb_c epc_c
+    epa_g epb_g epc_g
   )a
 
   schema "readings" do
@@ -64,14 +66,25 @@ defmodule Trivoltex.Energy.Reading do
     field :yubuc, :float
     field :tpsd, :float
 
-    # SM-3W Lite Bidirecional only (2 bidirectional energy totals)
+    # Bidirectional energy totals & optional per-phase bidirectional accumulators
     field :ept_g, :float
     field :ept_c, :float
+    field :epa_c, :float
+    field :epb_c, :float
+    field :epc_c, :float
+    field :epa_g, :float
+    field :epb_g, :float
+    field :epc_g, :float
 
     belongs_to :device, Trivoltex.Energy.Device
 
     timestamps(type: :utc_datetime, updated_at: false)
   end
+
+  @doc """
+  Returns the canonical ordered list of all typed electrical metric columns on `readings`.
+  """
+  def metric_fields, do: @metric_fields
 
   @doc false
   def changeset(reading, attrs) do

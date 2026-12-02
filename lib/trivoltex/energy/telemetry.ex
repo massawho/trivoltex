@@ -296,6 +296,26 @@ defmodule Trivoltex.Energy.Telemetry do
         ]
       },
       %{
+        id: "phase-import-energy",
+        title: "Per-Phase Consumption Energy",
+        description: "Per-phase bidirectional active energy consumed",
+        registers: [
+          register("epa_c", "Phase A Consumed", reading.epa_c, "kWh", 2),
+          register("epb_c", "Phase B Consumed", reading.epb_c, "kWh", 2),
+          register("epc_c", "Phase C Consumed", reading.epc_c, "kWh", 2)
+        ]
+      },
+      %{
+        id: "phase-export-energy",
+        title: "Per-Phase Injected Energy",
+        description: "Per-phase bidirectional active energy injected",
+        registers: [
+          register("epa_g", "Phase A Injected", reading.epa_g, "kWh", 2),
+          register("epb_g", "Phase B Injected", reading.epb_g, "kWh", 2),
+          register("epc_g", "Phase C Injected", reading.epc_g, "kWh", 2)
+        ]
+      },
+      %{
         id: "reactive-energy",
         title: "Reactive Energy",
         description: "Per-phase and total reactive energy accumulators",
@@ -336,6 +356,7 @@ defmodule Trivoltex.Energy.Telemetry do
       pa: reading.pa,
       pb: reading.pb,
       pc: reading.pc,
+      qt: reading.qt,
       uarms: reading.uarms,
       ubrms: reading.ubrms,
       ucrms: reading.ucrms,
@@ -374,8 +395,8 @@ defmodule Trivoltex.Energy.Telemetry do
   end
 
   @doc """
-  Formats reactive power in VAr or kVAr with explicit `+` / `-` sign so
-  inductive (lagging, `+`) and capacitive (leading, `-`) loads are distinct.
+  Formats reactive power in VAr or kVAr with explicit `+` / `-` sign,
+  preserving the meter's raw signed reactive power polarity.
   """
   def format_reactive_power(nil), do: {"—", "VAr"}
 

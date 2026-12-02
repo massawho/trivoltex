@@ -17,6 +17,22 @@ defmodule TrivoltexWeb.DeviceLive.Form do
         <.input field={@form[:ref]} type="number" label={gettext("Ref")} />
         <.input field={@form[:name]} type="text" label={gettext("Name")} />
         <.input field={@form[:description]} type="textarea" label={gettext("Description")} />
+        <.input
+          field={@form[:role]}
+          type="select"
+          label={gettext("Meter Role")}
+          options={role_options()}
+        />
+        <.input
+          field={@form[:include_in_overview]}
+          type="checkbox"
+          label={gettext("Include in Overview summary")}
+        />
+        <p class="-mt-2 mb-4 text-xs text-[var(--tv-ink-muted)]">
+          {gettext(
+            "Disable for isolated sub-panels or auxiliary loads that should remain visible in Telemetry without aggregating into Overview."
+          )}
+        </p>
         <footer>
           <.button phx-disable-with={gettext("Saving...")} variant="primary">
             {gettext("Save Device")}
@@ -95,4 +111,13 @@ defmodule TrivoltexWeb.DeviceLive.Form do
 
   defp return_path("index", _device), do: ~p"/devices"
   defp return_path("show", device), do: ~p"/devices/#{device}"
+
+  defp role_options do
+    [
+      {gettext("Auto-detect from readings"), :auto},
+      {gettext("Bidirectional (Grid Entrance)"), :bidirectional},
+      {gettext("Generation (Inverter Output)"), :generation},
+      {gettext("Consumption (Load Circuit)"), :consumption}
+    ]
+  end
 end

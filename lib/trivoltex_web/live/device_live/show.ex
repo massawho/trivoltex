@@ -23,6 +23,10 @@ defmodule TrivoltexWeb.DeviceLive.Show do
       <.list>
         <:item title={gettext("Ref")}>{@device.ref}</:item>
         <:item title={gettext("Name")}>{@device.name}</:item>
+        <:item title={gettext("Meter Role")}>{role_label(@device.role)}</:item>
+        <:item title={gettext("Overview")}>
+          {if(@device.include_in_overview, do: gettext("Included"), else: gettext("Excluded"))}
+        </:item>
         <:item title={gettext("Description")}>{@device.description}</:item>
       </.list>
     </Layouts.app>
@@ -36,4 +40,9 @@ defmodule TrivoltexWeb.DeviceLive.Show do
      |> assign(:page_title, gettext("Show Device"))
      |> assign(:device, Energy.get_device!(id))}
   end
+
+  defp role_label(:bidirectional), do: gettext("Bidirectional (Grid Entrance)")
+  defp role_label(:generation), do: gettext("Generation (Inverter Output)")
+  defp role_label(:consumption), do: gettext("Consumption (Load Circuit)")
+  defp role_label(_), do: gettext("Auto-detect from readings")
 end

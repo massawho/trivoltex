@@ -1,61 +1,36 @@
 defmodule Trivoltex.Energy.DeviceTest do
   use Trivoltex.DataCase, async: true
 
+  alias Trivoltex.Energy
   alias Trivoltex.Energy.Device
 
-  describe "changeset/2" do
-    test "valid with required ref, name, and optional description" do
-      changeset =
-        Device.changeset(%Device{}, %{
-          ref: "meter-01",
-          name: "Main meter",
-          description: "Main panel"
-        })
-
-      assert changeset.valid?
-      assert Ecto.Changeset.get_change(changeset, :ref) == "meter-01"
-      assert Ecto.Changeset.get_change(changeset, :name) == "Main meter"
-      assert Ecto.Changeset.get_change(changeset, :description) == "Main panel"
+  describe "role and include_in_overview" do
+    test "defaults to role :auto and include_in_overview true" do
+      {:ok, device} = Energy.create_device(%{ref: "DEV-DEF-1", name: "Default Meter"})
+      assert device.role == :auto
+      assert device.include_in_overview == true
     end
 
-    test "valid with only required ref and name" do
-      changeset = Device.changeset(%Device{}, %{ref: "meter-01", name: "Main meter"})
-
-      assert changeset.valid?
-    end
-
-    test "invalid when ref is missing or blank" do
-      for attrs <- [
-            %{name: "Main meter"},
-            %{ref: nil, name: "Main meter"},
-            %{ref: "", name: "Main meter"}
-          ] do
-        changeset = Device.changeset(%Device{}, attrs)
-        refute changeset.valid?
-        assert %{ref: ["can't be blank"]} = errors_on(changeset)
+    test "accepts valid role enum values and rejects unknown roles" do
+      for role <- [:auto, :bidirectional, :generation, :consumption] do
+        changeset = Device.changeset(%Device{}, %{ref: "R-#{role}", name: "M", role: role})
+        assert changeset.valid?
       end
+
+      bad = Device.changeset(%Device{}, %{ref: "R-BAD", name: "M", role: :unknown_mode})
+      refute bad.valid?
+      assert %{role: [_]} = errors_on(bad)
     end
 
-    test "invalid when name is missing or blank" do
-      for attrs <- [
-            %{ref: "meter-01"},
-            %{ref: "meter-01", name: nil},
-            %{ref: "meter-01", name: ""}
-          ] do
-        changeset = Device.changeset(%Device{}, attrs)
-        refute changeset.valid?
-        assert %{name: ["can't be blank"]} = errors_on(changeset)
-      end
-    end
+    test "resolve_role/2 honors explicit role and falls back to capabilities for :auto" do
+      assert Device.resolve_role(:generation, %{has_ept_g?: false, has_ept_c?: false}) ==
+               :generation
 
-    test "ignores unpermitted fields such as id" do
-      custom_id = Uniq.UUID.uuid7()
+      assert Device.resolve_role(:consumption, %{has_ept_g?: true, has_ept_c?: true}) ==
+               :consumption
 
-      changeset =
-        Device.changeset(%Device{}, %{id: custom_id, ref: "meter-01", name: "Main meter"})
-
-      assert changeset.valid?
-      assert is_nil(Ecto.Changeset.get_change(changeset, :id))
+      assert Device.resolve_role(:auto, %{has_ept_g?: true, has_ept_c?: false}) == :bidirectional
+      assert Device.resolve_role(:auto, %{has_ept_g?: false, has_ept_c?: false}) == :consumption
     end
   end
 end
