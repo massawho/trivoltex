@@ -11,8 +11,21 @@ defmodule TrivoltexWeb.Router do
     plug :put_secure_browser_headers
   end
 
+  pipeline :export do
+    plug :accepts, ["html", "csv"]
+    plug :fetch_session
+    plug TrivoltexWeb.Locale
+    plug :put_secure_browser_headers
+  end
+
   pipeline :api do
     plug :accepts, ["json"]
+  end
+
+  scope "/exports", TrivoltexWeb do
+    pipe_through :export
+
+    get "/readings.csv", ExportController, :readings
   end
 
   scope "/", TrivoltexWeb do
