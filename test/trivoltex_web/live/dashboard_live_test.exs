@@ -174,6 +174,60 @@ defmodule TrivoltexWeb.DashboardLiveTest do
       view |> element("#diagnostics-drawer-close") |> render_click()
       refute has_element?(view, "#diagnostics-drawer")
     end
+
+    test "adapts active power and energy totals panel titles to the resolved meter role", %{
+      conn: conn
+    } do
+      consumption_device = device_fixture(%{name: "Subpanel SM-31W", ref: "ROLE-CON-01"})
+
+      {:ok, _r1} =
+        Energy.create_reading(consumption_device.ref, %{
+          pt: 1450.0,
+          uarms: 127.2,
+          freq: 60.0,
+          ept: 320.5
+        })
+
+      {:ok, con_view, _html} = live(conn, ~p"/telemetry?device_id=#{consumption_device.id}")
+
+      assert has_element?(con_view, "#net-power-panel h1", "Potência Ativa Consumida")
+      assert has_element?(con_view, "#energy-totals-panel h2", "Total de Energia Consumida")
+      assert has_element?(con_view, "#grid-health-panel h2", "Qualidade da Rede")
+
+      bidirectional_device = device_fixture(%{name: "Grid Tie Meter", ref: "ROLE-BI-01"})
+
+      {:ok, _r2} =
+        Energy.create_reading(bidirectional_device.ref, %{
+          pt: -920.0,
+          uarms: 220.4,
+          freq: 60.0,
+          ept_g: 410.0,
+          ept_c: 290.0
+        })
+
+      {:ok, bi_view, _html} = live(conn, ~p"/telemetry?device_id=#{bidirectional_device.id}")
+
+      assert has_element?(bi_view, "#net-power-panel h1", "Potência Ativa Líquida")
+      assert has_element?(bi_view, "#energy-totals-panel h2", "Totais de Energia")
+      assert has_element?(bi_view, "#grid-health-panel h2", "Qualidade da Rede")
+
+      generation_device =
+        device_fixture(%{name: "PV String Meter", ref: "ROLE-GEN-01", role: :generation})
+
+      {:ok, _r3} =
+        Energy.create_reading(generation_device.ref, %{
+          pt: -2100.0,
+          uarms: 221.0,
+          freq: 60.0,
+          ept_g: 850.2
+        })
+
+      {:ok, gen_view, _html} = live(conn, ~p"/telemetry?device_id=#{generation_device.id}")
+
+      assert has_element?(gen_view, "#net-power-panel h1", "Potência Ativa Gerada")
+      assert has_element?(gen_view, "#energy-totals-panel h2", "Total de Energia Gerada")
+      assert has_element?(gen_view, "#grid-health-panel h2", "Qualidade da Rede")
+    end
   end
 
   describe "real-time PubSub streaming, pause/resume toggle, and chart hook updates" do

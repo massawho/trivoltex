@@ -1155,6 +1155,14 @@ defmodule TrivoltexWeb.DashboardLive do
   defp page_title_for(nil), do: gettext("Telemetry")
   defp page_title_for(device), do: gettext("%{device_name} · Telemetry", device_name: device.name)
 
+  defp active_power_panel_title(:bidirectional), do: gettext("Net Active Power")
+  defp active_power_panel_title(:generation), do: gettext("Active Generation Power")
+  defp active_power_panel_title(_), do: gettext("Consumed Active Power")
+
+  defp energy_totals_panel_title(:bidirectional), do: gettext("Energy Totals")
+  defp energy_totals_panel_title(:generation), do: gettext("Total Generated Energy")
+  defp energy_totals_panel_title(_), do: gettext("Total Consumed Energy")
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -1510,11 +1518,11 @@ defmodule TrivoltexWeb.DashboardLive do
               aria-label={gettext("Primary electrical telemetry")}
               class="grid grid-cols-1 divide-y divide-[var(--tv-border)] overflow-hidden rounded-lg border border-[var(--tv-border)] bg-[var(--tv-surface)] lg:grid-cols-12 lg:divide-x lg:divide-y-0"
             >
-              <%!-- Net Active Power (pt) --%>
+              <%!-- Active Power (pt) --%>
               <div id="net-power-panel" class="flex flex-col justify-between p-5 lg:col-span-5">
                 <div class="flex items-center justify-between gap-3">
                   <h1 class="flex items-baseline gap-1.5 text-sm font-semibold text-[var(--tv-ink)]">
-                    <span>{gettext("Net Active Power")}</span>
+                    <span>{active_power_panel_title(@resolved_role)}</span>
                     <span class="tv-mono text-[10px] font-normal text-[var(--tv-ink-muted)]">pt</span>
                   </h1>
                   <.power_direction_badge direction={@power_direction} />
@@ -1622,7 +1630,7 @@ defmodule TrivoltexWeb.DashboardLive do
               <div id="energy-totals-panel" class="flex flex-col justify-between p-5 lg:col-span-4">
                 <div class="flex items-center justify-between gap-2">
                   <h2 class="text-sm font-semibold text-[var(--tv-ink)]">
-                    {gettext("Energy Totals")}
+                    {energy_totals_panel_title(@resolved_role)}
                   </h2>
                   <span class="tv-mono text-xs text-[var(--tv-ink-muted)]">
                     <%= case @energy_summary.mode do %>
