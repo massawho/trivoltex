@@ -360,7 +360,7 @@ defmodule TrivoltexWeb.ChartInspectorComponents do
     title =
       if source_mode == "grid_import",
         do: gettext("Grid Import (Total & Per Phase)"),
-        else: gettext("Load Consumption (Total & Per Phase)")
+        else: gettext("Cumulative Consumed Energy (Total & Per Phase)")
 
     summary =
       if source_mode == "grid_import" do

@@ -233,7 +233,7 @@ defmodule TrivoltexWeb.EnergyChartComponents do
   end
 
   defp consumption_title("grid_import"), do: gettext("Grid Import (Total & Per Phase)")
-  defp consumption_title(_), do: gettext("Load Consumption (Total & Per Phase)")
+  defp consumption_title(_), do: gettext("Cumulative Consumed Energy (Total & Per Phase)")
 
   defp energy_chart_title(_mode, "phase_con"), do: gettext("Consumed Energy by Phase")
   defp energy_chart_title(_mode, "phase_gen"), do: gettext("Injected Energy by Phase")

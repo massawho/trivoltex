@@ -68,6 +68,10 @@ defmodule TrivoltexWeb.OverviewLiveTest do
       assert has_element?(view, "#summary-card-net-#{grid.id}", "12.30")
       assert has_element?(view, "#summary-card-consumed-#{hvac.id}", "9.75")
       assert has_element?(view, "#summary-card-consumed-#{ev.id}", "3.25")
+      assert has_element?(view, "#summary-card-export-cost-#{grid.id}", "Custo estimado R$")
+      assert has_element?(view, "#summary-card-import-cost-#{grid.id}", "Custo estimado R$")
+      assert has_element?(view, "#summary-card-net-cost-#{grid.id}", "Custo estimado R$")
+      assert has_element?(view, "#summary-card-consumed-cost-#{hvac.id}", "Custo estimado R$")
 
       # Honest wiring-agnostic copy: never claims "Total Solar Generation"
       refute html =~ "Total Solar Generation"
@@ -114,6 +118,13 @@ defmodule TrivoltexWeb.OverviewLiveTest do
         })
 
       {:ok, view, _html} = live(conn, ~p"/?range=1h")
+
+      assert has_element?(
+               view,
+               "#overview-consumption-chart-panel",
+               "Energia consumida acumulada (Total e por Fase)"
+             )
+
       {:ok, _updated} = Energy.update_settings(%{inactive_phase_voltage_v: 20.0})
       _ = :sys.get_state(view.pid)
 

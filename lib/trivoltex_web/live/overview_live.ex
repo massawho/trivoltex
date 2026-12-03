@@ -726,7 +726,7 @@ defmodule TrivoltexWeb.OverviewLive do
                         id={"summary-card-export-cost-#{dev.id}"}
                         class="tv-mono mt-1.5 text-xs text-[var(--tv-ink-secondary)]"
                       >
-                        {gettext("Est. %{amount}",
+                        {gettext("Estimated cost %{amount}",
                           amount:
                             Settings.format_currency(
                               Settings.estimate_cost(
@@ -780,7 +780,7 @@ defmodule TrivoltexWeb.OverviewLive do
                         id={"summary-card-import-cost-#{dev.id}"}
                         class="tv-mono mt-1.5 text-xs text-[var(--tv-ink-secondary)]"
                       >
-                        {gettext("Est. %{amount}",
+                        {gettext("Estimated cost %{amount}",
                           amount:
                             Settings.format_currency(
                               Settings.estimate_cost(
@@ -847,7 +847,7 @@ defmodule TrivoltexWeb.OverviewLive do
                             dev.summary.imported_kwh,
                             @settings.import_rate
                           ) %>
-                        {gettext("Est. %{amount}",
+                        {gettext("Estimated cost %{amount}",
                           amount: Settings.format_currency(abs(exp_cost - imp_cost), @settings)
                         )}
                       </p>
@@ -894,7 +894,7 @@ defmodule TrivoltexWeb.OverviewLive do
                         id={"summary-card-generated-cost-#{dev.id}"}
                         class="tv-mono mt-1.5 text-xs text-[var(--tv-ink-secondary)]"
                       >
-                        {gettext("Est. %{amount}",
+                        {gettext("Estimated cost %{amount}",
                           amount:
                             Settings.format_currency(
                               Settings.estimate_cost(
@@ -959,7 +959,7 @@ defmodule TrivoltexWeb.OverviewLive do
                         id={"summary-card-consumed-cost-#{dev.id}"}
                         class="tv-mono mt-1.5 text-xs text-[var(--tv-ink-secondary)]"
                       >
-                        {gettext("Est. %{amount}",
+                        {gettext("Estimated cost %{amount}",
                           amount:
                             Settings.format_currency(
                               Settings.estimate_cost(
