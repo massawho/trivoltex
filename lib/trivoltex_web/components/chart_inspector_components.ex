@@ -724,7 +724,7 @@ defmodule TrivoltexWeb.ChartInspectorComponents do
 
     %{
       chart_id: chart_id,
-      title: gettext("Active Power Trend"),
+      title: gettext("Active Power"),
       summary:
         gettext(
           "Tracks signed total and per-phase active power (W / kW) for the selected meter over the active time window."
@@ -954,7 +954,7 @@ defmodule TrivoltexWeb.ChartInspectorComponents do
 
         %{
           chart_id: chart_id,
-          title: gettext("RMS Voltage Trend"),
+          title: gettext("RMS Voltage"),
           summary:
             gettext(
               "Monitors line-to-neutral RMS voltage (V) on each energized phase relative to configured compliance bounds."

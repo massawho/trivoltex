@@ -2097,7 +2097,7 @@ defmodule TrivoltexWeb.DashboardLive do
                 <div class="mb-3 flex items-center justify-between gap-2">
                   <div class="flex items-center gap-2">
                     <h2 class="text-sm font-semibold text-[var(--tv-ink)]">
-                      {gettext("Active Power Trend")}
+                      {gettext("Active Power")}
                     </h2>
                     <span
                       id="power-bucket-badge"
@@ -2923,7 +2923,7 @@ defmodule TrivoltexWeb.DashboardLive do
 
   defp secondary_chart_title("current"), do: gettext("RMS Current Trend")
   defp secondary_chart_title("pf"), do: gettext("Power Factor Trend")
-  defp secondary_chart_title(_), do: gettext("RMS Voltage Trend")
+  defp secondary_chart_title(_), do: gettext("RMS Voltage")
 
   defp secondary_chart_unit("current"), do: "A RMS"
   defp secondary_chart_unit("pf"), do: "|PF|"

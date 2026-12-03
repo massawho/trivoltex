@@ -478,6 +478,12 @@ defmodule TrivoltexWeb.DashboardLiveTest do
       assert has_element?(view, "#energy-rollup-last-cycle")
       refute has_element?(view, "#phase-col-today")
 
+      # Telemetry chart titles (Potência Ativa & Tensão Eficaz (RMS))
+      assert has_element?(view, "#telemetry-charts-section", "Potência Ativa")
+      assert has_element?(view, "#secondary-chart-title", "Tensão Eficaz (RMS)")
+      refute has_element?(view, "#telemetry-charts-section", "Tendência de Potência Ativa")
+      refute has_element?(view, "#telemetry-charts-section", "Tendência de Tensão RMS")
+
       # Multi-metric right-hand chart switcher (Voltage -> Current -> PF -> Voltage)
       assert has_element?(view, "#chart-metric-voltage[aria-pressed='true']")
       assert has_element?(view, "#secondary-chart-unit", "V RMS")

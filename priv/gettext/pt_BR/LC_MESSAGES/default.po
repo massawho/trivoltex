@@ -80,17 +80,13 @@ msgstr "6h"
 msgid "Actions"
 msgstr "Ações"
 
+#: lib/trivoltex_web/components/chart_inspector_components.ex:727
 #: lib/trivoltex_web/components/energy_chart_components.ex:309
+#: lib/trivoltex_web/live/dashboard_live.ex:2100
 #: lib/trivoltex_web/live/dashboard_live.ex:2310
 #, elixir-autogen, elixir-format
 msgid "Active Power"
 msgstr "Potência Ativa"
-
-#: lib/trivoltex_web/components/chart_inspector_components.ex:727
-#: lib/trivoltex_web/live/dashboard_live.ex:2100
-#, elixir-autogen, elixir-format
-msgid "Active Power Trend"
-msgstr "Tendência de Potência Ativa"
 
 #: lib/trivoltex_web/live/dashboard_live.ex:1623
 #, elixir-autogen, elixir-format
@@ -587,12 +583,6 @@ msgstr "Navegação principal"
 #, elixir-autogen, elixir-format
 msgid "Primary electrical telemetry"
 msgstr "Telemetria elétrica principal"
-
-#: lib/trivoltex_web/components/chart_inspector_components.ex:957
-#: lib/trivoltex_web/live/dashboard_live.ex:2926
-#, elixir-autogen, elixir-format
-msgid "RMS Voltage Trend"
-msgstr "Tendência de Tensão RMS"
 
 #: lib/trivoltex_web/live/dashboard_live.ex:2992
 #, elixir-autogen, elixir-format
@@ -2457,3 +2447,9 @@ msgstr "Total de Energia Consumida"
 #, elixir-autogen, elixir-format
 msgid "Total Generated Energy"
 msgstr "Total de Energia Gerada"
+
+#: lib/trivoltex_web/components/chart_inspector_components.ex:957
+#: lib/trivoltex_web/live/dashboard_live.ex:2926
+#, elixir-autogen, elixir-format
+msgid "RMS Voltage"
+msgstr "Tensão Eficaz (RMS)"

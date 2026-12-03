@@ -173,6 +173,7 @@ defmodule TrivoltexWeb.ChartInspectorAndExportLiveTest do
       # Inspect power trend chart
       view |> element("#inspect-power-trend-chart") |> render_click()
       assert has_element?(view, "#chart-inspector-drawer")
+      assert has_element?(view, "#chart-inspector-title", "Potência Ativa")
       assert has_element?(view, "#inspector-var-pt")
       assert has_element?(view, "#inspector-var-pa")
 
@@ -181,6 +182,7 @@ defmodule TrivoltexWeb.ChartInspectorAndExportLiveTest do
 
       # Inspect secondary chart across Voltage -> Current -> PF
       view |> element("#inspect-voltage-trend-chart") |> render_click()
+      assert has_element?(view, "#chart-inspector-title", "Tensão Eficaz (RMS)")
       assert has_element?(view, "#inspector-var-uarms")
 
       view |> element("#chart-metric-current") |> render_click()
