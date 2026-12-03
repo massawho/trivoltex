@@ -452,11 +452,11 @@ defmodule TrivoltexWeb.ChartInspectorComponents do
     title =
       case {source_mode, default_view} do
         {_, "phase_con"} -> gettext("Consumed Energy by Phase")
-        {_, "phase_gen"} -> gettext("Injected Energy by Phase")
+        {_, "phase_gen"} -> gettext("Grid Injection/Supply by Phase")
         {"grid_exchange", _} -> gettext("Grid Injection vs. Grid Import")
         {"generation_vs_load", _} -> gettext("Total Generation vs. Load Consumption")
         {"gross_generation", _} -> gettext("PV Generation Energy")
-        {"load_consumption", _} -> gettext("Load Consumption Energy")
+        {"load_consumption", _} -> gettext("Energy Balance")
         _ -> gettext("Grid Injection vs. Grid Import")
       end
 
@@ -1068,13 +1068,13 @@ defmodule TrivoltexWeb.ChartInspectorComponents do
     base
     |> maybe_append_var(not is_nil(phase_gen), %{
       code: "epa_g..epc_g",
-      label: gettext("Per-Phase Injected Energy"),
+      label: gettext("Per-Phase Grid Injection/Supply Energy"),
       unit: "kWh",
       swatch: "--tv-phase-a",
       latest: nil,
       explanation:
         gettext(
-          "Per-phase cumulative injected energy counters powering the Injected by Phase breakdown tab."
+          "Per-phase cumulative grid injection/supply energy counters powering the Injection/Supply by Phase breakdown tab."
         )
     })
     |> maybe_append_var(not is_nil(phase_con), %{

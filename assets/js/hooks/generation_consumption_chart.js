@@ -166,19 +166,31 @@ export const GenerationConsumptionChart = {
   },
 
   activeViewData() {
-    if (this.activeView === "phase_gen" && this.payload?.phase_gen) {
-      const data = this.payload.phase_gen
-      const keys = data.series_keys || []
-      const seriesMeta = keys
-        .map((k) => {
-          const base = PHASE_SERIES_META[k]
-          if (!base) return null
-          return k === "total"
-            ? { ...base, strokeVar: "--tv-export", fallbackStroke: "#047857" }
-            : base
-        })
-        .filter(Boolean)
-      return { kind: "phase", points: data.points || [], totals: data.totals || {}, seriesMeta }
+    if (this.activeView === "phase_gen") {
+      if (this.payload?.phase_gen) {
+        const data = this.payload.phase_gen
+        const keys = data.series_keys || []
+        const seriesMeta = keys
+          .map((k) => {
+            const base = PHASE_SERIES_META[k]
+            if (!base) return null
+            return k === "total"
+              ? { ...base, strokeVar: "--tv-export", fallbackStroke: "#047857" }
+              : base
+          })
+          .filter(Boolean)
+        return { kind: "phase", points: data.points || [], totals: data.totals || {}, seriesMeta }
+      }
+
+      return {
+        kind: "phase",
+        points: [],
+        totals: {},
+        seriesMeta: [],
+        emptyMessage:
+          this.i18n.noPhaseGenData ||
+          "No per-phase grid injection/supply registers recorded in this range",
+      }
     }
 
     if (this.activeView === "phase_con" && this.payload?.phase_con) {
@@ -190,7 +202,6 @@ export const GenerationConsumptionChart = {
 
     const mode = this.payload?.source_mode || "grid_exchange"
     const seriesMeta = COMPARISON_SERIES.filter((m) => {
-      if (mode === "load_consumption" && m.key === "generation") return false
       if (mode === "gross_generation" && m.key === "consumption") return false
       return true
     })
@@ -206,9 +217,15 @@ export const GenerationConsumptionChart = {
   seriesLabel(key) {
     const mode = this.payload?.source_mode || "grid_exchange"
     if (key === "generation") {
-      return mode === "grid_exchange"
-        ? this.i18n.gridInjection || this.i18n.totalGeneration || "Grid Injection"
-        : this.i18n.grossGeneration || this.i18n.totalGeneration || "PV Generation"
+      if (mode === "load_consumption" || mode === "grid_exchange") {
+        return (
+          this.i18n.gridInjectionSupply ||
+          this.i18n.gridInjection ||
+          this.i18n.totalGeneration ||
+          "Grid Injection / Supply"
+        )
+      }
+      return this.i18n.grossGeneration || this.i18n.totalGeneration || "PV Generation"
     }
     if (key === "consumption") {
       return mode === "grid_exchange"
@@ -227,9 +244,9 @@ export const GenerationConsumptionChart = {
     if (view === "comparison") {
       return mode === "generation_vs_load"
         ? this.i18n.tabComparisonGenLoad || "Gen vs. Load"
-        : this.i18n.tabComparison || "Injection vs. Import"
+        : this.i18n.tabComparison || "Grid Injection/Supply vs. Load Consumption"
     }
-    if (view === "phase_gen") return this.i18n.tabPhaseGen || "Injected by Phase"
+    if (view === "phase_gen") return this.i18n.tabPhaseGen || "Injection/Supply by Phase"
     if (view === "phase_con") return this.i18n.tabPhaseCon || "Consumed by Phase"
     return view
   },
@@ -574,7 +591,8 @@ export const GenerationConsumptionChart = {
     const monoFont = readCssVar("--tv-font-mono", "ui-monospace, monospace")
     const sansFont = readCssVar("--tv-font-sans", "ui-sans-serif, sans-serif")
 
-    const { kind, points, seriesMeta } = this.activeViewData()
+    const viewData = this.activeViewData()
+    const { kind, points, seriesMeta } = viewData
     const hasValues = points.some((p) => seriesMeta.some((m) => typeof p[m.key] === "number"))
 
     if (!hasValues) {
@@ -585,9 +603,12 @@ export const GenerationConsumptionChart = {
       ctx.textAlign = "center"
       ctx.textBaseline = "middle"
       ctx.fillText(
-        this.i18n.emptyState || "No generation or consumption data recorded in this range",
+        viewData.emptyMessage ||
+          this.i18n.emptyState ||
+          "No generation or consumption data recorded in this range",
         width / 2,
-        height / 2
+        height / 2,
+        Math.max(width - 24, 120)
       )
       return
     }

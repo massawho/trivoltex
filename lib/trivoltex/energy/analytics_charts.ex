@@ -670,10 +670,15 @@ defmodule Trivoltex.Energy.AnalyticsCharts do
           true
       end
 
+    fleet_scope? = not match?({:single, _}, scope)
+
+    show_phase_gen? =
+      not is_nil(phase_gen) or (fleet_scope? and not is_nil(phase_con))
+
     available_views =
       []
       |> maybe_append("comparison", has_comparison? or (is_nil(phase_gen) and is_nil(phase_con)))
-      |> maybe_append("phase_gen", not is_nil(phase_gen))
+      |> maybe_append("phase_gen", show_phase_gen?)
       |> maybe_append("phase_con", not is_nil(phase_con))
 
     default_view =

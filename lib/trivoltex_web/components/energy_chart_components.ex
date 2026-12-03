@@ -236,14 +236,14 @@ defmodule TrivoltexWeb.EnergyChartComponents do
   defp consumption_title(_), do: gettext("Cumulative Consumed Energy (Total & Per Phase)")
 
   defp energy_chart_title(_mode, "phase_con"), do: gettext("Consumed Energy by Phase")
-  defp energy_chart_title(_mode, "phase_gen"), do: gettext("Injected Energy by Phase")
+  defp energy_chart_title(_mode, "phase_gen"), do: gettext("Grid Injection/Supply by Phase")
   defp energy_chart_title("grid_exchange", _), do: gettext("Grid Injection vs. Grid Import")
 
   defp energy_chart_title("generation_vs_load", _),
     do: gettext("Total Generation vs. Load Consumption")
 
   defp energy_chart_title("gross_generation", _), do: gettext("PV Generation Energy")
-  defp energy_chart_title("load_consumption", _), do: gettext("Load Consumption Energy")
+  defp energy_chart_title("load_consumption", _), do: gettext("Energy Balance")
   defp energy_chart_title(_, _), do: gettext("Grid Injection vs. Grid Import")
 
   defp generation_power_title("gross_generation"),
@@ -277,6 +277,7 @@ defmodule TrivoltexWeb.EnergyChartComponents do
       totalGeneration: gettext("Total Generation"),
       totalConsumption: gettext("Total Consumption"),
       gridInjection: gettext("Grid Injection"),
+      gridInjectionSupply: gettext("Grid Injection / Supply"),
       gridSupply: gettext("Grid Import"),
       loadConsumption: gettext("Load Consumption"),
       grossGeneration: gettext("PV Generation"),
@@ -284,9 +285,9 @@ defmodule TrivoltexWeb.EnergyChartComponents do
       phaseA: gettext("Phase A"),
       phaseB: gettext("Phase B"),
       phaseC: gettext("Phase C"),
-      tabComparison: gettext("Injection vs. Import"),
+      tabComparison: gettext("Grid Injection/Supply vs. Load Consumption"),
       tabComparisonGenLoad: gettext("Gen vs. Load"),
-      tabPhaseGen: gettext("Injected by Phase"),
+      tabPhaseGen: gettext("Injection/Supply by Phase"),
       tabPhaseCon: gettext("Consumed by Phase"),
       balance: gettext("Balance"),
       surplus: gettext("Surplus"),
@@ -297,6 +298,8 @@ defmodule TrivoltexWeb.EnergyChartComponents do
       clickToToggle: gettext("Click to toggle"),
       allHidden: gettext("All series hidden — click a legend item or All to display"),
       emptyState: gettext("No generation or consumption data recorded in this range"),
+      noPhaseGenData:
+        gettext("No per-phase grid injection/supply registers recorded in this range"),
       ariaLabel: gettext("Energy time series chart")
     }
   end

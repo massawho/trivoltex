@@ -1,5 +1,6 @@
 defmodule TrivoltexWeb.AnalyticsChartsLiveTest do
   use TrivoltexWeb.ConnCase, async: false
+  use Gettext, backend: TrivoltexWeb.Gettext
 
   import Phoenix.LiveViewTest
   import Trivoltex.EnergyFixtures
@@ -105,6 +106,67 @@ defmodule TrivoltexWeb.AnalyticsChartsLiveTest do
       assert has_element?(view, "#overview-generation-power-chart")
       assert has_element?(view, "#daily-power-chart")
       refute has_element?(view, "#hourly-energy-chart")
+    end
+
+    test "OverviewLive in load_consumption mode renders Energy Balance title, phase_gen tab, and updated i18n labels",
+         %{conn: conn} do
+      now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+      load_meter =
+        device_fixture(%{name: "Overview 3P Load", ref: "ov-load-3p", role: :consumption})
+
+      insert_reading!(load_meter, DateTime.add(now, -300, :second), %{
+        pt: 400.0,
+        pa: 150.0,
+        pc: 250.0,
+        uarms: 127.0,
+        ucrms: 127.0,
+        ept: 50.0,
+        epa: 20.0,
+        epc: 30.0
+      })
+
+      insert_reading!(load_meter, DateTime.add(now, -60, :second), %{
+        pt: 420.0,
+        pa: 160.0,
+        pc: 260.0,
+        uarms: 127.0,
+        ucrms: 127.0,
+        ept: 50.5,
+        epa: 20.2,
+        epc: 30.3
+      })
+
+      {:ok, view, html} = live(conn, ~p"/?range=1h")
+
+      assert has_element?(
+               view,
+               "#overview-gen-vs-con-chart-panel h2",
+               gettext("Energy Balance")
+             )
+
+      chart =
+        html
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("#overview-gen-vs-con-chart")
+
+      [raw_payload] = LazyHTML.attribute(chart, "data-initial-payload")
+      [raw_i18n] = LazyHTML.attribute(chart, "data-i18n")
+
+      payload = Jason.decode!(raw_payload)
+      i18n = Jason.decode!(raw_i18n)
+
+      assert payload["source_mode"] == "load_consumption"
+      assert payload["default_view"] == "comparison"
+      assert payload["available_views"] == ["comparison", "phase_gen", "phase_con"]
+
+      assert i18n["tabComparison"] == gettext("Grid Injection/Supply vs. Load Consumption")
+      assert i18n["tabPhaseGen"] == gettext("Injection/Supply by Phase")
+      assert i18n["tabPhaseCon"] == gettext("Consumed by Phase")
+      assert i18n["gridInjectionSupply"] == gettext("Grid Injection / Supply")
+
+      assert i18n["noPhaseGenData"] ==
+               gettext("No per-phase grid injection/supply registers recorded in this range")
     end
   end
 

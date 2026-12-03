@@ -303,6 +303,49 @@ defmodule Trivoltex.Energy.AnalyticsChartsTest do
       assert_in_delta payload.phase_con.totals["phase_a"], 0.2, 0.001
       assert_in_delta payload.phase_con.totals["phase_c"], 0.3, 0.001
     end
+
+    test "includes phase_gen alongside phase_con in fleet load_consumption overview while keeping single-device register-driven" do
+      load_meter = device_fixture(%{name: "Load 3P", ref: "load-3p-1", role: :consumption})
+
+      range =
+        TimeRange.build_custom(
+          ~U[2026-11-30 12:00:00Z],
+          ~U[2026-11-30 13:00:00Z],
+          "America/Sao_Paulo"
+        )
+
+      insert_reading!(load_meter, ~U[2026-11-30 11:55:00Z], %{
+        pt: 500.0,
+        ept: 100.0,
+        epa: 40.0,
+        epc: 60.0
+      })
+
+      insert_reading!(load_meter, ~U[2026-11-30 12:15:00Z], %{
+        pt: 600.0,
+        ept: 101.5,
+        epa: 40.6,
+        epc: 60.9
+      })
+
+      overview = DailyOverview.load_range(range)
+      gvc = overview.gen_vs_con_chart
+
+      assert gvc.source_mode == "load_consumption"
+      assert gvc.default_view == "comparison"
+      assert gvc.available_views == ["comparison", "phase_gen", "phase_con"]
+      assert is_nil(gvc.phase_gen)
+      assert_in_delta gvc.totals.generation_kwh, 0.0, 0.001
+      assert_in_delta gvc.totals.consumption_kwh, 1.5, 0.001
+      assert_in_delta gvc.totals.balance_kwh, -1.5, 0.001
+      assert_in_delta gvc.phase_con.totals["phase_a"], 0.6, 0.001
+      assert_in_delta gvc.phase_con.totals["phase_c"], 0.9, 0.001
+
+      single = AnalyticsCharts.load_generation_vs_consumption(range, device_id: load_meter.id)
+      assert single.source_mode == "load_consumption"
+      assert single.available_views == ["phase_con"]
+      assert single.default_view == "phase_con"
+    end
   end
 
   describe "Chart 3 — generation active & reactive power (qt gating & clamp-before-average)" do
