@@ -76,6 +76,15 @@ const COMPARISON_SERIES = [
   },
 ]
 
+const SUBMETER_SERIES_META = {
+  key: "submeter",
+  strokeVar: "--tv-phase-b",
+  fallbackStroke: "#b7791f",
+  area: false,
+  dashed: true,
+  lineWidth: 1.8,
+}
+
 const PHASE_SERIES_META = {
   total: {
     key: "total",
@@ -205,6 +214,9 @@ export const GenerationConsumptionChart = {
       if (mode === "gross_generation" && m.key === "consumption") return false
       return true
     })
+    if (this.payload?.has_submeter) {
+      seriesMeta.push(SUBMETER_SERIES_META)
+    }
 
     return {
       kind: "comparison",
@@ -231,6 +243,9 @@ export const GenerationConsumptionChart = {
       return mode === "grid_exchange"
         ? this.i18n.gridSupply || this.i18n.totalConsumption || "Grid Import"
         : this.i18n.loadConsumption || this.i18n.totalConsumption || "Load Consumption"
+    }
+    if (key === "submeter") {
+      return this.payload?.submeter_label || this.i18n.submeter || "Submeters"
     }
     if (key === "total") return this.i18n.total || "Total"
     if (key === "phase_a") return this.i18n.phaseA || "Phase A"
@@ -504,7 +519,9 @@ export const GenerationConsumptionChart = {
         kind === "comparison"
           ? meta.key === "generation"
             ? totals.generation_kwh
-            : totals.consumption_kwh
+            : meta.key === "submeter"
+              ? totals.submeter_kwh
+              : totals.consumption_kwh
           : totals[meta.key]
 
       const btn = document.createElement("button")
@@ -741,12 +758,14 @@ export const GenerationConsumptionChart = {
         ctx.lineWidth = meta.lineWidth || 2.0
         ctx.lineJoin = "round"
         ctx.lineCap = "round"
+        ctx.setLineDash(meta.dashed ? [5, 3] : [])
         ctx.beginPath()
         for (let j = 0; j < run.length; j++) {
           if (j === 0) ctx.moveTo(run[j].x, run[j].y)
           else ctx.lineTo(run[j].x, run[j].y)
         }
         ctx.stroke()
+        if (meta.dashed) ctx.setLineDash([])
 
         if (run.length === 1) {
           ctx.fillStyle = strokeColor
@@ -816,7 +835,9 @@ export const GenerationConsumptionChart = {
             ? tipExportColor
             : meta.key === "consumption"
               ? tipImportColor
-              : readCssVar(meta.strokeVar, meta.fallbackStroke)
+              : meta.key === "submeter"
+                ? "#fbbf24"
+                : readCssVar(meta.strokeVar, meta.fallbackStroke)
         return `
           <div class="flex items-center justify-between gap-4 py-0.5">
             <span class="flex items-center gap-1.5 truncate">

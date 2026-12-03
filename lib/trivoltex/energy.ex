@@ -168,6 +168,34 @@ defmodule Trivoltex.Energy do
   end
 
   @doc """
+  Returns all devices ordered by name and ref with their `:parent_device` preloaded.
+  """
+  def list_devices_with_parent do
+    Device
+    |> order_by([d], asc: d.name, asc: d.ref, asc: d.id)
+    |> preload(:parent_device)
+    |> Repo.all()
+  end
+
+  @doc """
+  Returns devices that can safely be selected as an upstream parent meter for
+  `exclude_device_id` (excluding the device itself and any of its descendants).
+  """
+  def list_parent_candidates(exclude_device_id \\ nil) do
+    devices =
+      Device
+      |> order_by([d], asc: d.name, asc: d.ref, asc: d.id)
+      |> Repo.all()
+
+    if is_binary(exclude_device_id) do
+      excluded = descendant_ids(devices, exclude_device_id)
+      Enum.reject(devices, &MapSet.member?(excluded, &1.id))
+    else
+      devices
+    end
+  end
+
+  @doc """
   Returns a bounded, alphabetically sorted list of devices filtered by `query`
   against `name` and `ref`.
   """
@@ -250,6 +278,15 @@ defmodule Trivoltex.Energy do
   def get_device!(id), do: Repo.get!(Device, id)
 
   @doc """
+  Gets a single device with its `:parent_device` preloaded.
+  """
+  def get_device_with_parent!(id) do
+    Device
+    |> Repo.get!(id)
+    |> Repo.preload(:parent_device)
+  end
+
+  @doc """
   Creates a device.
 
   ## Examples
@@ -283,6 +320,7 @@ defmodule Trivoltex.Energy do
   def update_device(%Device{} = device, attrs) do
     device
     |> Device.changeset(attrs)
+    |> validate_no_parent_cycle()
     |> Repo.update()
     |> broadcast_device_change()
   end
@@ -311,6 +349,47 @@ defmodule Trivoltex.Energy do
   end
 
   defp broadcast_device_change(other), do: other
+
+  defp validate_no_parent_cycle(changeset) do
+    device_id = Ecto.Changeset.get_field(changeset, :id)
+    parent_id = Ecto.Changeset.get_change(changeset, :parent_device_id)
+
+    if is_binary(device_id) and is_binary(parent_id) and changeset.valid? do
+      devices =
+        Repo.all(from d in Device, select: %{id: d.id, parent_device_id: d.parent_device_id})
+
+      excluded = descendant_ids(devices, device_id)
+
+      if MapSet.member?(excluded, parent_id) do
+        Ecto.Changeset.add_error(
+          changeset,
+          :parent_device_id,
+          "cannot create a circular submeter hierarchy"
+        )
+      else
+        changeset
+      end
+    else
+      changeset
+    end
+  end
+
+  defp descendant_ids(devices, root_id) do
+    children_by_parent = Enum.group_by(devices, & &1.parent_device_id, & &1.id)
+    collect_descendants([root_id], children_by_parent, MapSet.new([root_id]))
+  end
+
+  defp collect_descendants([], _children_by_parent, visited), do: visited
+
+  defp collect_descendants([current | rest], children_by_parent, visited) do
+    new_children =
+      children_by_parent
+      |> Map.get(current, [])
+      |> Enum.reject(&MapSet.member?(visited, &1))
+
+    visited = Enum.reduce(new_children, visited, &MapSet.put(&2, &1))
+    collect_descendants(rest ++ new_children, children_by_parent, visited)
+  end
 
   @doc """
   Returns an `%Ecto.Changeset{}` for tracking device changes.

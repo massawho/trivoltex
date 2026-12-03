@@ -121,6 +121,33 @@ defmodule Trivoltex.EnergyTest do
       assert %Ecto.Changeset{valid?: true} = changeset
       assert Ecto.Changeset.get_change(changeset, :description) == "Panel A"
     end
+
+    test "parent_device_id links submeters, rejects self/cycles, and nilifies on parent delete" do
+      main = device_fixture(%{name: "SW Bidirec. Lite", ref: "main-bidir", role: :bidirectional})
+      sub = device_fixture(%{name: "SM-31W", ref: "sub-load", role: :consumption})
+
+      assert {:ok, updated_sub} = Energy.update_device(sub, %{parent_device_id: main.id})
+      assert updated_sub.parent_device_id == main.id
+
+      # Self-parenting rejected
+      assert {:error, self_cs} = Energy.update_device(main, %{parent_device_id: main.id})
+      assert %{parent_device_id: ["cannot be the device itself"]} = errors_on(self_cs)
+
+      # Circular hierarchy (main -> sub -> main) rejected
+      assert {:error, cycle_cs} = Energy.update_device(main, %{parent_device_id: sub.id})
+
+      assert %{parent_device_id: ["cannot create a circular submeter hierarchy"]} =
+               errors_on(cycle_cs)
+
+      # Parent candidates for main exclude main itself and its descendant sub
+      candidate_ids = Energy.list_parent_candidates(main.id) |> Enum.map(& &1.id)
+      refute main.id in candidate_ids
+      refute sub.id in candidate_ids
+
+      # Deleting parent nilifies child's parent_device_id
+      assert {:ok, _} = Energy.delete_device(main)
+      assert Energy.get_device!(sub.id).parent_device_id == nil
+    end
   end
 
   describe "readings" do

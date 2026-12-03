@@ -24,6 +24,18 @@ defmodule TrivoltexWeb.DeviceLive.Form do
           options={role_options()}
         />
         <.input
+          field={@form[:parent_device_id]}
+          type="select"
+          label={gettext("Submeter of")}
+          prompt={gettext("None (independent circuit)")}
+          options={@parent_device_options}
+        />
+        <p class="-mt-2 mb-4 text-xs text-[var(--tv-ink-muted)]">
+          {gettext(
+            "Select the upstream main meter when this device monitors a sub-circuit behind it so Overview avoids double-counting and exposes it as a sub-load."
+          )}
+        </p>
+        <.input
           field={@form[:include_in_overview]}
           type="checkbox"
           label={gettext("Include in Overview summary")}
@@ -61,6 +73,7 @@ defmodule TrivoltexWeb.DeviceLive.Form do
     socket
     |> assign(:page_title, gettext("Edit Device"))
     |> assign(:device, device)
+    |> assign(:parent_device_options, parent_device_options(device.id))
     |> assign(:form, to_form(Energy.change_device(device)))
   end
 
@@ -70,6 +83,7 @@ defmodule TrivoltexWeb.DeviceLive.Form do
     socket
     |> assign(:page_title, gettext("New Device"))
     |> assign(:device, device)
+    |> assign(:parent_device_options, parent_device_options(nil))
     |> assign(:form, to_form(Energy.change_device(device)))
   end
 
@@ -119,5 +133,11 @@ defmodule TrivoltexWeb.DeviceLive.Form do
       {gettext("Generation (Inverter Output)"), :generation},
       {gettext("Consumption (Load Circuit)"), :consumption}
     ]
+  end
+
+  defp parent_device_options(exclude_id) do
+    exclude_id
+    |> Energy.list_parent_candidates()
+    |> Enum.map(fn d -> {"#{d.name} (#{d.ref})", d.id} end)
   end
 end

@@ -24,6 +24,9 @@ defmodule TrivoltexWeb.DeviceLive.Index do
         <:col :let={{_id, device}} label={gettext("Ref")}>{device.ref}</:col>
         <:col :let={{_id, device}} label={gettext("Name")}>{device.name}</:col>
         <:col :let={{_id, device}} label={gettext("Role")}>{role_label(device.role)}</:col>
+        <:col :let={{_id, device}} label={gettext("Submeter of")}>
+          {if(device.parent_device, do: device.parent_device.name, else: "—")}
+        </:col>
         <:col :let={{_id, device}} label={gettext("Overview")}>
           <span class={[
             "inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium",
@@ -72,7 +75,7 @@ defmodule TrivoltexWeb.DeviceLive.Index do
   end
 
   defp list_devices() do
-    Energy.list_devices()
+    Energy.list_devices_with_parent()
   end
 
   defp role_label(:bidirectional), do: gettext("Bidirectional")

@@ -13,6 +13,9 @@ defmodule Trivoltex.Energy.Device do
     field :role, Ecto.Enum, values: @roles, default: :auto
     field :include_in_overview, :boolean, default: true
 
+    belongs_to :parent_device, __MODULE__
+    has_many :submeters, __MODULE__, foreign_key: :parent_device_id
+
     timestamps(type: :utc_datetime)
   end
 
@@ -67,8 +70,21 @@ defmodule Trivoltex.Energy.Device do
   @doc false
   def changeset(device, attrs) do
     device
-    |> cast(attrs, [:ref, :name, :description, :role, :include_in_overview])
+    |> cast(attrs, [:ref, :name, :description, :role, :include_in_overview, :parent_device_id])
     |> validate_required([:ref, :name, :role, :include_in_overview])
+    |> validate_not_self_parent()
+    |> foreign_key_constraint(:parent_device_id)
     |> unique_constraint(:ref)
+  end
+
+  defp validate_not_self_parent(changeset) do
+    id = get_field(changeset, :id)
+    parent_id = get_field(changeset, :parent_device_id)
+
+    if is_binary(id) and is_binary(parent_id) and id == parent_id do
+      add_error(changeset, :parent_device_id, "cannot be the device itself")
+    else
+      changeset
+    end
   end
 end

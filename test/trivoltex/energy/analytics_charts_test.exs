@@ -346,6 +346,72 @@ defmodule Trivoltex.Energy.AnalyticsChartsTest do
       assert single.available_views == ["phase_con"]
       assert single.default_view == "phase_con"
     end
+
+    test "overlays downstream submeter in grid_exchange without double-counting and exposes its per-phase consumption" do
+      bidir =
+        device_fixture(%{
+          name: "SW Bidirec. Lite",
+          ref: "bidir-topo-1",
+          role: :bidirectional
+        })
+
+      sub =
+        device_fixture(%{
+          name: "SM-31W",
+          ref: "sm31w-topo-1",
+          role: :consumption,
+          parent_device_id: bidir.id
+        })
+
+      range =
+        TimeRange.build_custom(
+          ~U[2026-11-30 12:00:00Z],
+          ~U[2026-11-30 13:00:00Z],
+          "America/Sao_Paulo"
+        )
+
+      # Pre-range baselines
+      insert_reading!(bidir, ~U[2026-11-30 11:55:00Z], %{ept_g: 200.0, ept_c: 50.0, pt: 400.0})
+
+      insert_reading!(sub, ~U[2026-11-30 11:55:00Z], %{
+        pt: 150.0,
+        ept: 80.0,
+        epa: 30.0,
+        epc: 50.0
+      })
+
+      # In-range readings: bidir +3.0 injected / +1.2 imported; sub +0.45 consumed (0.20 A + 0.25 C)
+      insert_reading!(bidir, ~U[2026-11-30 12:20:00Z], %{ept_g: 203.0, ept_c: 51.2, pt: -1500.0})
+
+      insert_reading!(sub, ~U[2026-11-30 12:20:00Z], %{
+        pt: 220.0,
+        ept: 80.45,
+        epa: 30.2,
+        epc: 50.25
+      })
+
+      overview = DailyOverview.load_range(range)
+      gvc = overview.gen_vs_con_chart
+
+      # Grid exchange totals use ONLY bidir (never double-counts SM-31W!)
+      assert gvc.source_mode == "grid_exchange"
+      assert_in_delta gvc.totals.generation_kwh, 3.0, 0.001
+      assert_in_delta gvc.totals.consumption_kwh, 1.2, 0.001
+      assert_in_delta gvc.totals.balance_kwh, 1.8, 0.001
+
+      # Submeter overlaid as reference series + per-phase consumption fallback
+      assert gvc.has_submeter == true
+      assert gvc.submeter_label == "SM-31W"
+      assert_in_delta gvc.totals.submeter_kwh, 0.45, 0.001
+      assert gvc.available_views == ["comparison", "phase_gen", "phase_con"]
+      assert_in_delta gvc.phase_con.totals["phase_a"], 0.2, 0.001
+      assert_in_delta gvc.phase_con.totals["phase_c"], 0.25, 0.001
+
+      # Overview device metadata exposes parent_device_name for summary card badge
+      sub_card = Enum.find(overview.devices, &(&1.id == sub.id))
+      assert sub_card.parent_device_id == bidir.id
+      assert sub_card.parent_device_name == "SW Bidirec. Lite"
+    end
   end
 
   describe "Chart 3 — generation active & reactive power (qt gating & clamp-before-average)" do

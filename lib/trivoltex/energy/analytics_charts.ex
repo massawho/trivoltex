@@ -147,8 +147,16 @@ defmodule Trivoltex.Energy.AnalyticsCharts do
     inactive_v = Keyword.get(opts, :inactive_voltage_v, @default_inactive_voltage_v)
     eligible = Enum.filter(classified_devices, &Map.get(&1, :include_in_overview, true))
 
-    bidir = Enum.filter(eligible, &(device_role(&1) == :bidirectional))
-    load_meters = Enum.filter(eligible, &(device_role(&1) == :consumption))
+    eligible_raw_ids = MapSet.new(eligible, & &1.raw_id)
+
+    top_level_eligible =
+      Enum.reject(eligible, fn d ->
+        parent = Map.get(d, :parent_raw_id)
+        is_binary(parent) and MapSet.member?(eligible_raw_ids, parent)
+      end)
+
+    bidir = Enum.filter(top_level_eligible, &(device_role(&1) == :bidirectional))
+    load_meters = Enum.filter(top_level_eligible, &(device_role(&1) == :consumption))
 
     {consumption_devices, source_mode} =
       if bidir != [] do
@@ -480,7 +488,13 @@ defmodule Trivoltex.Energy.AnalyticsCharts do
       end
 
     device_entries =
-      Enum.map(grouped, fn {raw_id, %{role: sql_role, slots: slot_map}} ->
+      Enum.map(grouped, fn {raw_id,
+                            %{
+                              name: name,
+                              role: sql_role,
+                              parent_raw_id: parent_raw_id,
+                              slots: slot_map
+                            }} ->
         baseline = Map.get(baselines, raw_id, empty_baseline())
         slot_vals = Map.values(slot_map)
 
@@ -578,7 +592,9 @@ defmodule Trivoltex.Energy.AnalyticsCharts do
 
         %{
           raw_id: raw_id,
+          name: name,
           role: role,
+          parent_raw_id: parent_raw_id,
           caps: caps,
           slot_counts: Map.new(slot_map, fn {k, v} -> {k, v.count} end),
           gen: gen_deltas,
@@ -588,14 +604,41 @@ defmodule Trivoltex.Energy.AnalyticsCharts do
         }
       end)
 
+    fleet_scope? = not match?({:single, _}, scope)
+    active_raw_ids = MapSet.new(device_entries, & &1.raw_id)
+
+    {submeters, top_level_entries} =
+      if fleet_scope? do
+        Enum.split_with(device_entries, fn d ->
+          is_binary(d.parent_raw_id) and MapSet.member?(active_raw_ids, d.parent_raw_id)
+        end)
+      else
+        {[], device_entries}
+      end
+
     {gen_entries, con_entries, source_mode} =
-      select_gvc_contributors(device_entries, scope)
+      select_gvc_contributors(top_level_entries, scope)
+
+    overlay_submeters =
+      if fleet_scope? and source_mode == "grid_exchange" do
+        Enum.filter(submeters, &(&1.role == :consumption))
+      else
+        []
+      end
+
+    has_submeter? = overlay_submeters != []
+
+    submeter_label =
+      case overlay_submeters do
+        [single] -> single.name
+        _ -> nil
+      end
 
     contributing_ids =
       MapSet.new(Enum.map(gen_entries ++ con_entries, & &1.raw_id))
 
     contributing_entries =
-      Enum.filter(device_entries, &MapSet.member?(contributing_ids, &1.raw_id))
+      Enum.filter(top_level_entries, &MapSet.member?(contributing_ids, &1.raw_id))
 
     points =
       slots
@@ -606,29 +649,45 @@ defmodule Trivoltex.Energy.AnalyticsCharts do
             Map.get(d.slot_counts, slot.start_ms, 0) > 0
           end)
 
-        if has_reading? do
-          gen_val = sum_slot_index(gen_entries, :gen, idx)
-          con_val = sum_slot_index(con_entries, :con, idx)
+        has_sub_reading? =
+          has_submeter? and
+            Enum.any?(overlay_submeters, fn d ->
+              Map.get(d.slot_counts, slot.start_ms, 0) > 0
+            end)
 
-          %{
-            t: slot.start_ms,
-            end_ms: slot.end_ms,
-            label: slot.label,
-            full_label: slot.full_label,
-            generation: gen_val,
-            consumption: con_val,
-            balance: Float.round(gen_val - con_val, 3)
-          }
+        base_point =
+          if has_reading? do
+            gen_val = sum_slot_index(gen_entries, :gen, idx)
+            con_val = sum_slot_index(con_entries, :con, idx)
+
+            %{
+              t: slot.start_ms,
+              end_ms: slot.end_ms,
+              label: slot.label,
+              full_label: slot.full_label,
+              generation: gen_val,
+              consumption: con_val,
+              balance: Float.round(gen_val - con_val, 3)
+            }
+          else
+            %{
+              t: slot.start_ms,
+              end_ms: slot.end_ms,
+              label: slot.label,
+              full_label: slot.full_label,
+              generation: nil,
+              consumption: nil,
+              balance: nil
+            }
+          end
+
+        if has_submeter? do
+          sub_val =
+            if has_sub_reading?, do: sum_slot_index(overlay_submeters, :con, idx), else: nil
+
+          Map.put(base_point, :submeter, sub_val)
         else
-          %{
-            t: slot.start_ms,
-            end_ms: slot.end_ms,
-            label: slot.label,
-            full_label: slot.full_label,
-            generation: nil,
-            consumption: nil,
-            balance: nil
-          }
+          base_point
         end
       end)
 
@@ -646,7 +705,32 @@ defmodule Trivoltex.Energy.AnalyticsCharts do
       end)
       |> Float.round(3)
 
-    # Per-phase energy projections (only when a single contributing device provides per-phase counters)
+    totals =
+      %{
+        generation_kwh: total_gen,
+        consumption_kwh: total_con,
+        balance_kwh: Float.round(total_gen - total_con, 3)
+      }
+      |> then(fn base ->
+        if has_submeter? do
+          total_sub =
+            points
+            |> Enum.reduce(0.0, fn p, acc ->
+              case Map.get(p, :submeter) do
+                v when is_number(v) -> acc + v
+                _ -> acc
+              end
+            end)
+            |> Float.round(3)
+
+          Map.put(base, :submeter_kwh, total_sub)
+        else
+          base
+        end
+      end)
+
+    # Per-phase energy projections (only when a single contributing device provides per-phase counters;
+    # falls back to a single downstream submeter when the upstream bidirectional meter has no per-phase consumption)
     phase_gen =
       case Enum.filter(gen_entries, &(not is_nil(&1.phase_gen))) do
         [single] -> build_phase_energy_view(slots, single.slot_counts, single.phase_gen)
@@ -655,8 +739,17 @@ defmodule Trivoltex.Energy.AnalyticsCharts do
 
     phase_con =
       case Enum.filter(con_entries, &(not is_nil(&1.phase_con))) do
-        [single] -> build_phase_energy_view(slots, single.slot_counts, single.phase_con)
-        _ -> nil
+        [single] ->
+          build_phase_energy_view(slots, single.slot_counts, single.phase_con)
+
+        [] ->
+          case Enum.filter(overlay_submeters, &(not is_nil(&1.phase_con))) do
+            [single] -> build_phase_energy_view(slots, single.slot_counts, single.phase_con)
+            _ -> nil
+          end
+
+        _ ->
+          nil
       end
 
     has_comparison? =
@@ -669,8 +762,6 @@ defmodule Trivoltex.Energy.AnalyticsCharts do
         _ ->
           true
       end
-
-    fleet_scope? = not match?({:single, _}, scope)
 
     show_phase_gen? =
       not is_nil(phase_gen) or (fleet_scope? and not is_nil(phase_con))
@@ -698,13 +789,11 @@ defmodule Trivoltex.Energy.AnalyticsCharts do
       granularity: bucket.granularity,
       bucket_label: bucket.label,
       source_mode: source_mode,
+      has_submeter: has_submeter?,
+      submeter_label: submeter_label,
       available_views: available_views,
       default_view: default_view,
-      totals: %{
-        generation_kwh: total_gen,
-        consumption_kwh: total_con,
-        balance_kwh: Float.round(total_gen - total_con, 3)
-      },
+      totals: totals,
       points: points,
       phase_gen: phase_gen,
       phase_con: phase_con
@@ -1017,7 +1106,9 @@ defmodule Trivoltex.Energy.AnalyticsCharts do
         """
         SELECT
           r.device_id,
+          d.name,
           d.role,
+          d.parent_device_id,
           #{bucket_expr} AS slot_start_ms,
           COUNT(r.id)::bigint AS reading_count,
           MIN(r.ept_g)::double precision AS ept_g_min,
@@ -1049,7 +1140,7 @@ defmodule Trivoltex.Energy.AnalyticsCharts do
         WHERE r.inserted_at >= $1
           AND r.inserted_at #{upper_op} $2
           #{device_filter}
-        GROUP BY r.device_id, d.role, slot_start_ms
+        GROUP BY r.device_id, d.name, d.role, d.parent_device_id, slot_start_ms
         ORDER BY r.device_id ASC, slot_start_ms ASC
         """,
         params
@@ -1061,7 +1152,9 @@ defmodule Trivoltex.Energy.AnalyticsCharts do
   defp group_gvc_rows(rows) do
     Enum.reduce(rows, %{}, fn [
                                 raw_id,
+                                name,
                                 role,
+                                parent_raw_id,
                                 slot_start_ms,
                                 count,
                                 ept_g_min,
@@ -1090,7 +1183,13 @@ defmodule Trivoltex.Energy.AnalyticsCharts do
                                 epc_max
                               ],
                               acc ->
-      dev_acc = Map.get(acc, raw_id, %{role: Device.normalize_role(role), slots: %{}})
+      dev_acc =
+        Map.get(acc, raw_id, %{
+          name: name,
+          role: Device.normalize_role(role),
+          parent_raw_id: parent_raw_id,
+          slots: %{}
+        })
 
       entry = %{
         count: to_int!(count),

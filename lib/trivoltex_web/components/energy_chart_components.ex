@@ -281,6 +281,7 @@ defmodule TrivoltexWeb.EnergyChartComponents do
       gridSupply: gettext("Grid Import"),
       loadConsumption: gettext("Load Consumption"),
       grossGeneration: gettext("PV Generation"),
+      submeter: gettext("Submeters"),
       total: gettext("Total"),
       phaseA: gettext("Phase A"),
       phaseB: gettext("Phase B"),

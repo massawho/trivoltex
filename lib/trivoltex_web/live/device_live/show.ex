@@ -24,6 +24,12 @@ defmodule TrivoltexWeb.DeviceLive.Show do
         <:item title={gettext("Ref")}>{@device.ref}</:item>
         <:item title={gettext("Name")}>{@device.name}</:item>
         <:item title={gettext("Meter Role")}>{role_label(@device.role)}</:item>
+        <:item title={gettext("Submeter of")}>
+          {if(@device.parent_device,
+            do: "#{@device.parent_device.name} (#{@device.parent_device.ref})",
+            else: gettext("Independent circuit")
+          )}
+        </:item>
         <:item title={gettext("Overview")}>
           {if(@device.include_in_overview, do: gettext("Included"), else: gettext("Excluded"))}
         </:item>
@@ -38,7 +44,7 @@ defmodule TrivoltexWeb.DeviceLive.Show do
     {:ok,
      socket
      |> assign(:page_title, gettext("Show Device"))
-     |> assign(:device, Energy.get_device!(id))}
+     |> assign(:device, Energy.get_device_with_parent!(id))}
   end
 
   defp role_label(:bidirectional), do: gettext("Bidirectional (Grid Entrance)")

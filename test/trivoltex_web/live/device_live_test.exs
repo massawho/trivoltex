@@ -81,6 +81,39 @@ defmodule TrivoltexWeb.DeviceLiveTest do
       assert index_live |> element("#devices-#{device.id} a", "Excluir") |> render_click()
       refute has_element?(index_live, "#devices-#{device.id}")
     end
+
+    test "assigns parent meter via Submeter of select and displays it on index and show", %{
+      conn: conn,
+      device: parent
+    } do
+      {:ok, form_live, _html} = live(conn, ~p"/devices/new")
+
+      assert {:ok, index_live, _html} =
+               form_live
+               |> form("#device-form",
+                 device: %{
+                   ref: 3101,
+                   name: "SM-31W Area Servico",
+                   role: "consumption",
+                   parent_device_id: parent.id
+                 }
+               )
+               |> render_submit()
+               |> follow_redirect(conn, ~p"/devices")
+
+      assert render(index_live) =~ "SM-31W Area Servico"
+      assert render(index_live) =~ parent.name
+
+      created =
+        Trivoltex.Energy.list_devices_with_parent()
+        |> Enum.find(&(&1.ref == "3101"))
+
+      assert created.parent_device_id == parent.id
+
+      {:ok, _show_live, show_html} = live(conn, ~p"/devices/#{created}")
+      assert show_html =~ "Submedidor de"
+      assert show_html =~ parent.name
+    end
   end
 
   describe "Show" do

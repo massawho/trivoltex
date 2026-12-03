@@ -932,7 +932,10 @@ defmodule TrivoltexWeb.OverviewLive do
                             </span>
                           </h2>
                           <p class="mt-0.5 truncate text-xs text-[var(--tv-ink-muted)]">
-                            {gettext("Load meter · Consumed")}
+                            {if(Map.get(dev, :parent_device_name),
+                              do: gettext("Submeter of %{parent}", parent: dev.parent_device_name),
+                              else: gettext("Load meter · Consumed")
+                            )}
                           </p>
                         </div>
                         <span

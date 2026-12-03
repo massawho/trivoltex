@@ -482,10 +482,10 @@ defmodule TrivoltexWeb.ChartInspectorComponents do
       end
 
     variables =
-      build_gvc_variables(source_mode, totals, phase_gen, phase_con)
+      build_gvc_variables(source_mode, totals, phase_gen, phase_con, payload)
 
     {columns, rows, total_points, truncated?} =
-      build_gvc_table(points, source_mode, default_view, phase_gen, phase_con)
+      build_gvc_table(points, source_mode, default_view, phase_gen, phase_con, payload)
 
     %{
       chart_id: chart_id,
@@ -976,9 +976,12 @@ defmodule TrivoltexWeb.ChartInspectorComponents do
   # Private Helpers
   # ============================================================================
 
-  defp build_gvc_variables(source_mode, totals, phase_gen, phase_con) do
+  defp build_gvc_variables(source_mode, totals, phase_gen, phase_con, payload) do
     gen_total = Map.get(totals, :generation_kwh)
     con_total = Map.get(totals, :consumption_kwh)
+    sub_total = Map.get(totals, :submeter_kwh)
+    has_submeter? = Map.get(payload, :has_submeter, false)
+    submeter_label = Map.get(payload, :submeter_label) || gettext("Submeter Load")
 
     base =
       case source_mode do
@@ -1066,6 +1069,17 @@ defmodule TrivoltexWeb.ChartInspectorComponents do
       end
 
     base
+    |> maybe_append_var(has_submeter?, %{
+      code: "ept (sub)",
+      label: submeter_label,
+      unit: "kWh",
+      swatch: "--tv-phase-b",
+      latest: format_kwh_cell(sub_total),
+      explanation:
+        gettext(
+          "Downstream submeter consumed energy overlaid for reference without adding to the upstream utility grid balance."
+        )
+    })
     |> maybe_append_var(not is_nil(phase_gen), %{
       code: "epa_g..epc_g",
       label: gettext("Per-Phase Grid Injection/Supply Energy"),
@@ -1090,7 +1104,7 @@ defmodule TrivoltexWeb.ChartInspectorComponents do
     })
   end
 
-  defp build_gvc_table(points, source_mode, default_view, phase_gen, phase_con) do
+  defp build_gvc_table(points, source_mode, default_view, phase_gen, phase_con, payload) do
     cond do
       default_view == "phase_con" and is_map(phase_con) ->
         build_phase_energy_table(phase_con)
@@ -1099,9 +1113,13 @@ defmodule TrivoltexWeb.ChartInspectorComponents do
         build_phase_energy_table(phase_gen)
 
       true ->
+        has_submeter? = Map.get(payload, :has_submeter, false)
+        submeter_col_label = Map.get(payload, :submeter_label) || gettext("Submeter (kWh)")
+
         active_points =
           Enum.filter(points, fn p ->
-            is_number(Map.get(p, :generation)) or is_number(Map.get(p, :consumption))
+            is_number(Map.get(p, :generation)) or is_number(Map.get(p, :consumption)) or
+              is_number(Map.get(p, :submeter))
           end)
 
         gen_col_label =
@@ -1114,11 +1132,12 @@ defmodule TrivoltexWeb.ChartInspectorComponents do
             do: gettext("Imported (kWh)"),
             else: gettext("Consumed (kWh)")
 
-        columns = [
-          %{key: "generation", label: gen_col_label},
-          %{key: "consumption", label: con_col_label},
-          %{key: "balance", label: gettext("Balance (kWh)")}
-        ]
+        columns =
+          [
+            %{key: "generation", label: gen_col_label},
+            %{key: "consumption", label: con_col_label},
+            %{key: "balance", label: gettext("Balance (kWh)")}
+          ] ++ if(has_submeter?, do: [%{key: "submeter", label: submeter_col_label}], else: [])
 
         total_points = length(active_points)
         truncated? = total_points > @max_preview_rows
@@ -1128,14 +1147,21 @@ defmodule TrivoltexWeb.ChartInspectorComponents do
           |> Enum.reverse()
           |> Enum.take(@max_preview_rows)
           |> Enum.map(fn p ->
+            base_vals = [
+              format_kwh_cell(Map.get(p, :generation)),
+              format_kwh_cell(Map.get(p, :consumption)),
+              format_signed_kwh_cell(Map.get(p, :balance))
+            ]
+
+            vals =
+              if has_submeter?,
+                do: base_vals ++ [format_kwh_cell(Map.get(p, :submeter))],
+                else: base_vals
+
             %{
               t: p.t,
               label: Map.get(p, :full_label) || Map.get(p, :label),
-              values: [
-                format_kwh_cell(Map.get(p, :generation)),
-                format_kwh_cell(Map.get(p, :consumption)),
-                format_signed_kwh_cell(Map.get(p, :balance))
-              ]
+              values: vals
             }
           end)
 

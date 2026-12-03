@@ -401,6 +401,8 @@ defmodule Trivoltex.Energy.DailyOverview do
           d.ref,
           d.role,
           d.include_in_overview,
+          d.parent_device_id,
+          p.name AS parent_device_name,
           COUNT(r.id)::integer AS reading_count,
           COUNT(r.ept_g)::integer AS ept_g_count,
           COUNT(r.ept_c)::integer AS ept_c_count,
@@ -408,11 +410,12 @@ defmodule Trivoltex.Energy.DailyOverview do
           COUNT(COALESCE(r.epa_g, r.epb_g, r.epc_g))::integer AS phase_gen_count,
           MAX(r.inserted_at) AS last_reading_at
         FROM devices d
+        LEFT JOIN devices p ON p.id = d.parent_device_id
         INNER JOIN readings r ON r.device_id = d.id
         WHERE d.include_in_overview = TRUE
           AND r.inserted_at >= $1
           AND r.inserted_at < $2
-        GROUP BY d.id, d.name, d.ref, d.role, d.include_in_overview
+        GROUP BY d.id, d.name, d.ref, d.role, d.include_in_overview, d.parent_device_id, p.name
         ORDER BY d.name ASC, d.ref ASC, d.id ASC
         """,
         [day_start_utc, day_end_utc]
@@ -424,6 +427,8 @@ defmodule Trivoltex.Energy.DailyOverview do
                         ref,
                         role_str,
                         include_in_overview,
+                        parent_raw_id,
+                        parent_device_name,
                         reading_count,
                         ept_g_count,
                         ept_c_count,
@@ -432,6 +437,7 @@ defmodule Trivoltex.Energy.DailyOverview do
                         last_reading_at
                       ] ->
       id = decode_uuid!(raw_id)
+      parent_device_id = if is_binary(parent_raw_id), do: decode_uuid!(parent_raw_id), else: nil
 
       caps = %{
         has_ept_g?: ept_g_count > 0,
@@ -448,6 +454,9 @@ defmodule Trivoltex.Energy.DailyOverview do
         ref: ref,
         role: role,
         include_in_overview: include_in_overview,
+        parent_raw_id: parent_raw_id,
+        parent_device_id: parent_device_id,
+        parent_device_name: parent_device_name,
         mode: Device.legacy_mode(role),
         reading_count: reading_count,
         has_ept_g?: ept_g_count > 0,
@@ -882,6 +891,8 @@ defmodule Trivoltex.Energy.DailyOverview do
           d.ref,
           d.role,
           d.include_in_overview,
+          d.parent_device_id,
+          p.name AS parent_device_name,
           COUNT(r.id)::integer AS reading_count,
           COUNT(r.ept_g)::integer AS ept_g_count,
           COUNT(r.ept_c)::integer AS ept_c_count,
@@ -889,10 +900,11 @@ defmodule Trivoltex.Energy.DailyOverview do
           COUNT(COALESCE(r.epa_g, r.epb_g, r.epc_g))::integer AS phase_gen_count,
           MAX(r.inserted_at) AS last_reading_at
         FROM devices d
+        LEFT JOIN devices p ON p.id = d.parent_device_id
         INNER JOIN readings r ON r.device_id = d.id
         WHERE r.inserted_at >= $1
           AND r.inserted_at #{upper_op} $2
-        GROUP BY d.id, d.name, d.ref, d.role, d.include_in_overview
+        GROUP BY d.id, d.name, d.ref, d.role, d.include_in_overview, d.parent_device_id, p.name
         ORDER BY d.name ASC, d.ref ASC, d.id ASC
         """,
         [from_utc, to_utc]
@@ -904,6 +916,8 @@ defmodule Trivoltex.Energy.DailyOverview do
                         ref,
                         role_str,
                         include_in_overview,
+                        parent_raw_id,
+                        parent_device_name,
                         reading_count,
                         ept_g_count,
                         ept_c_count,
@@ -912,6 +926,7 @@ defmodule Trivoltex.Energy.DailyOverview do
                         last_reading_at
                       ] ->
       id = decode_uuid!(raw_id)
+      parent_device_id = if is_binary(parent_raw_id), do: decode_uuid!(parent_raw_id), else: nil
 
       caps = %{
         has_ept_g?: ept_g_count > 0,
@@ -928,6 +943,9 @@ defmodule Trivoltex.Energy.DailyOverview do
         ref: ref,
         role: role,
         include_in_overview: include_in_overview,
+        parent_raw_id: parent_raw_id,
+        parent_device_id: parent_device_id,
+        parent_device_name: parent_device_name,
         mode: Device.legacy_mode(role),
         reading_count: reading_count,
         has_ept_g?: ept_g_count > 0,
